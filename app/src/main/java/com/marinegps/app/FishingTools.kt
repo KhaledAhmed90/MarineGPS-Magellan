@@ -26,7 +26,7 @@ internal fun readBounded(input:java.io.InputStream):ByteArray{
  var drift by remember{mutableStateOf<android.location.Location?>(null)}
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
  Text(label("أدوات الصيد","Fishing tools"),style=MaterialTheme.typography.titleLarge)
- fix?.let{val date=java.time.LocalDate.now();val times=sunTimes(date,it.latitude,it.longitude);Text(label("الشروق والغروب (تقريبي)","Sunrise / sunset (approx.)"));val fmt=java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault());Text(label("الشروق: ","Sunrise: ")+(times?.get(0)?.let{fmt.format(it)}?:"—"));Text(label("الغروب: ","Sunset: ")+(times?.get(1)?.let{fmt.format(it)}?:"—"))}
+ fix?.let{val date=java.time.LocalDate.now();val times=sunTimes(date,it.latitude,it.longitude);Text(label("الشروق والغروب (تقريبي)","Sunrise / sunset (approx.)"));val fmt=java.time.format.DateTimeFormatter.ofPattern("h:mm a",java.util.Locale.US).withZone(java.time.ZoneId.systemDefault());Text(label("الشروق: ","Sunrise: ")+(times?.get(0)?.let{fmt.format(it)}?:"—"));Text(label("الغروب: ","Sunset: ")+(times?.get(1)?.let{fmt.format(it)}?:"—"))}
  OutlinedButton(onClick=forecast){Text(label("توقعات البحر والقمر وظروف الصيد","Marine forecast, moon & fishing conditions"))}
  CatchLog(fix)
  Text(log)

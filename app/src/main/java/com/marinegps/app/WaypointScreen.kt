@@ -118,7 +118,7 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  fun create(gps:Boolean){
   val loc=if(gps)currentFix(s) else null
   if(gps&&loc==null){error="No fresh GPS fix";return}
-  edit=Waypoint(name=if(gps)"Fishing "+java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(java.util.Date()) else "",latitude=loc?.latitude?:Double.NaN,longitude=loc?.longitude?:Double.NaN,category="Fishing",notes="",createdAt=System.currentTimeMillis(),accuracy=loc?.takeIf{it.hasAccuracy()}?.accuracy)
+  edit=Waypoint(name=if(gps)"Fishing "+java.text.SimpleDateFormat("yyyy-MM-dd h:mm:ss a",Locale.US).format(java.util.Date()) else "",latitude=loc?.latitude?:Double.NaN,longitude=loc?.longitude?:Double.NaN,category="Fishing",notes="",createdAt=System.currentTimeMillis(),accuracy=loc?.takeIf{it.hasAccuracy()}?.accuracy)
  }
  Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(4.dp)){
  Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){

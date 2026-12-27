@@ -2,9 +2,11 @@
 
 Offline marine navigation for Android 8.0 and later. The Arabic and English interfaces cover GPS fixes, waypoints, routes, TrackBack, track recording, anchor monitoring, and fishing tools.
 
-## 1.1.0 coastal preview
+## 1.1.0 coastal preview 2
 
 Open **Sea & fishing** on the dashboard or in fishing tools. Select one of 15 fixed public points between Ahwar, Aden and Bab el-Mandeb. The nearest point is matched locally when a GPS fix is available. The preview installs separately from RC7 and has its own private data.
+
+Start with the daily chart. Tap a bar or a highlighted time to see a full hour in Aden time (AM/PM). Compare your nearby catches under similar pressure, check wind and current in knots and km/h, set a target depth for a trial jig weight, and review wave risk and water temperature. Arrows point in the direction of travel. **Models & tides** opens the technical details. Highlighted times describe relative fishing conditions. They cannot predict feeding or guarantee a safe trip.
 
 The app refreshes when brought to the foreground with a validated connection. Change this under **Settings → Refresh marine forecasts on open**. Manual refresh is available on the forecast screen. An offline launch shows the last successful save in Aden time or a first-use message. GNSS, navigation, logs, the sun and moon remain available offline.
 

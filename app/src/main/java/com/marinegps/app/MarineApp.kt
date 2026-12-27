@@ -25,6 +25,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
+internal val LocalCoastSnapshot=compositionLocalOf<CoastSnapshot?>{null}
+
 private fun groups(s:GnssState)=s.satellites.groupBy{it.system to it.id}.values.toList()
 private fun band(s:Satellite):String {
  val f=s.frequency?.div(1e6)?:return "Unknown band"
@@ -88,7 +90,7 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  var appearance by remember{mutableStateOf(prefs.getString("appearance","System")?:"System")}
  var format by remember{mutableStateOf(prefs.getString("coordinates","DD")?:"DD")}
  val dark=when(appearance){"Dark"->true;"Light"->false;else->isSystemInDarkTheme()}
- CompositionLocalProvider(LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
+ CompositionLocalProvider(LocalCoastSnapshot provides forecast.snapshot, LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
  MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFF65DBC0),secondaryContainer=Color(0xFF204C47))else lightColorScheme(primary=Color(0xFF006B59),secondaryContainer=Color(0xFFB5EBDD))){
  val warning=coastWarning(forecast,arabic)
  LaunchedEffect(forecast.opening,warning){
@@ -170,7 +172,7 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  val speed=if(fresh&&loc!!.hasSpeed())number(loc.speed.toDouble()*when(units){"kn"->3600.0/1852;"km/h"->3.6;else->1.0})+" "+units else "—"
  LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=16.dp)){
  item{GpsReading(s,fix)}
- item{CoastSummary(forecast,units,openCoast)}
+ item{CoastSummary(forecast,openCoast)}
  if(s.message.contains("permission"))item{Button(onClick=request){Text(tr("Grant precise location"))}}
  if(s.message.contains("Enable location"))item{Button(onClick=settings){Text(tr("Enable GPS"))}}
  item{Card(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(tr("Speed over ground"));Text(speed,fontSize=34.sp);Text(tr("True course: ")+if(fresh&&loc!=null&&courseReason(loc.takeIf{it.hasSpeed()}?.speed?.toDouble(),loc.takeIf{it.hasBearing()}?.bearing?.toDouble(),loc.takeIf{it.hasBearingAccuracy()}?.bearingAccuracyDegrees?.toDouble())==null)number(loc.bearing.toDouble())+"°" else "—")}}}

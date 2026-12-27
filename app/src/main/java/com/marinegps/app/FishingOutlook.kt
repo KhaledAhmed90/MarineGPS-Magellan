@@ -32,30 +32,16 @@ internal fun coastSky(site: CoastSite, day: LocalDate): CoastSky {
     )
 }
 
-// Compare two-hour daytime windows within one day. No safety thresholds or bite probabilities.
-internal fun calmerWindow(hours: List<CoastHour>, sky: CoastSky, now: Long): Long? {
-    val dawn = sky.sunrise ?: return null
-    val dusk = sky.sunset ?: return null
-    val windows = hours.windowed(2).mapNotNull { (a,b) ->
-        if (a.epoch < maxOf(dawn, now) || b.epoch + 3600 > dusk || b.epoch - a.epoch != 3600L)
-            return@mapNotNull null
-        val wind = maxOf(a.windKn ?: return@mapNotNull null, b.windKn ?: return@mapNotNull null,
-            a.gfsKn ?: return@mapNotNull null, b.gfsKn ?: return@mapNotNull null)
-        val wave = maxOf(a.waveM ?: return@mapNotNull null, b.waveM ?: return@mapNotNull null,
-            a.wamM ?: return@mapNotNull null, b.wamM ?: return@mapNotNull null)
-        val flow = maxOf(a.currentKmh ?: return@mapNotNull null, b.currentKmh ?: return@mapNotNull null)
-        a.epoch to listOf(wind, wave, flow)
-    }
-    if (windows.size < 2) return null
-    return windows.minByOrNull { (_, values) ->
-        values.indices.sumOf { i -> windows.count { it.second[i] < values[i] } }
-    }?.first
+internal data class CatchHistory(val trips: Int, val count: Long, val minutes: Long) {
+    val fishPerHour: Double? get() = if (minutes > 0) count * 60.0 / minutes else null
 }
 
-internal data class CatchHistory(val trips: Int, val count: Long, val minutes: Long)
+internal fun pressureHistory(records: JSONArray, site: CoastSite): Map<PressureBand, CatchHistory> =
+    PressureBand.entries.associateWith { band -> catchHistory(records, site, 0, band) }
 
-// Use only geotagged effort records within 25 km and the same local three-hour time band.
-internal fun catchHistory(records: JSONArray, site: CoastSite, hour: Int): CatchHistory {
+// Compare either the local time band or the pressure group. Records without pressure
+// remain available in the ordinary time-band summary.
+internal fun catchHistory(records: JSONArray, site: CoastSite, hour: Int, band: PressureBand? = null): CatchHistory {
     var trips = 0
     var count = 0L
     var minutes = 0L
@@ -68,7 +54,11 @@ internal fun catchHistory(records: JSONArray, site: CoastSite, hour: Int): Catch
         val ms = record.optLong("time", -1)
         if (effort !in 1..1440 || !validCoordinates(lat, lon) || n < 0 || ms < 0) continue
         val localHour = ((ms / 3600000L + 3) % 24).toInt()
-        if (localHour / 3 != hour / 3 || targetMetrics(lat, lon, site.lat, site.lon).meters > 25000) continue
+        if (band != null) {
+            val pressure = record.optDouble("pressureHpa")
+            if (!pressure.isFinite() || pressureBand(pressure) != band) continue
+        } else if (localHour / 3 != hour / 3) continue
+        if (targetMetrics(lat, lon, site.lat, site.lon).meters > 25000) continue
         trips++
         count += n
         minutes += effort

@@ -1,0 +1,237 @@
+package com.marinegps.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import kotlin.math.abs
+
+internal fun windBoth(kn: Double?, ar: Boolean): String {
+    if (kn == null) return "—"
+    val knots = ltrValue(fmtPoint(kn,1))
+    val km = ltrValue(fmtPoint(kn * 1.852,1))
+    return if (ar) "$knots عقدة  ·  $km كم/س" else "$knots kn  ·  $km km/h"
+}
+
+@Composable internal fun DirectionLine(angle: Double?, from: Boolean, label: String = "") {
+    if (angle == null) return
+    val ar = LocalArabic.current
+    val travel = travelBearing(angle,from)
+    val names = if (ar) listOf("الشمال","الشمال الشرقي","الشرق","الجنوب الشرقي","الجنوب","الجنوب الغربي","الغرب","الشمال الغربي")
+        else listOf("N","NE","E","SE","S","SW","W","NW")
+    val origin = if (!from) "" else if (ar) "من "+names[directionIndex(angle)]+" " else "From "+names[directionIndex(angle)]+" "
+    val destination = (if (ar) "نحو " else "towards ") + names[directionIndex(travel)]
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        BearingArrow(travel, MaterialTheme.colorScheme.primary)
+        Text(label+origin+destination, style=MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable private fun ReadingBlock(
+    title: String, icon: SeaIcon, primary: String, color: Color = MaterialTheme.colorScheme.primary,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp),
+        colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                SeaBadge(icon,color)
+                Column(Modifier.weight(1f)) {
+                    Text(title,style=MaterialTheme.typography.labelLarge,color=color)
+                    Text(primary,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                }
+            }
+            content()
+        }
+    }
+}
+
+private fun PressureBand.title(ar: Boolean): String = when (this) {
+    PressureBand.HIGH -> if (ar) "مرتفع" else "High"
+    PressureBand.TYPICAL -> if (ar) "متوسط" else "Average"
+    PressureBand.LOW -> if (ar) "منخفض" else "Low"
+}
+
+@Composable private fun PressureComparison(records: Map<PressureBand, CatchHistory>, selected: PressureBand) {
+    val ar = LocalArabic.current
+    val maxRate = records.values.mapNotNull { it.fishPerHour }.maxOrNull() ?: return
+    Text(if (ar) "مصيدك ضمن 25 كم • سمكة في الساعة" else "Your catch within 25 km • fish per hour",
+        style=MaterialTheme.typography.labelLarge)
+    PressureBand.entries.forEach { band ->
+        val record = records.getValue(band)
+        val rate = record.fishPerHour
+        val active = selected == band
+        val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        val value = rate?.let { ltrValue(fmtPoint(it, 2)) } ?: "—"
+        Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Text(band.title(ar) + if (!active) "" else if (ar) " • المحدد" else " • selected",
+                    Modifier.weight(1f), color=tint, style=MaterialTheme.typography.labelLarge)
+                Text(value, fontWeight=FontWeight.Bold, color=tint)
+                Text((if (ar) "رحلات " else "Trips ") + record.trips, style=MaterialTheme.typography.bodySmall)
+            }
+            Box(Modifier.fillMaxWidth().height(5.dp).background(tint.copy(alpha=.13f),RoundedCornerShape(3.dp))) {
+                if (rate != null && rate > 0) {
+                    Box(Modifier.fillMaxWidth((rate / maxRate).toFloat()).fillMaxHeight()
+                        .background(tint,RoundedCornerShape(3.dp)))
+                }
+            }
+        }
+    }
+    Text(if (ar) "الشرطة تعني غياب السجلات. اختلاف المصيد لا يثبت أن الضغط سببه."
+        else "A dash means no records. Differences in catch do not establish a pressure effect.",
+        style=MaterialTheme.typography.bodySmall)
+}
+
+@Composable internal fun PressurePanel(site: CoastSite, hour: CoastHour, series: CoastSeries) {
+    val ar=LocalArabic.current
+    fun l(a:String,e:String)=if(ar)a else e
+    val prefs=LocalContext.current.getSharedPreferences("marine_fishing",0)
+    val pressure=hour.pressure
+    val band=pressure?.let(::pressureBand)
+    val history by key(site) {
+        produceState<Map<PressureBand,CatchHistory>>(emptyMap(), site) {
+            value=withContext(Dispatchers.Default) {
+                runCatching { pressureHistory(JSONArray(prefs.getString("entries","[]")),site) }.getOrDefault(emptyMap())
+            }
+        }
+    }
+    val category=band?.title(ar) ?: l("غير متوفر","Unavailable")
+    val delta=pressureChange(series.hours, hour)
+    val number=pressure?.let { "  ·  "+ltrValue(fmtPoint(it,1)+" hPa") }.orEmpty()
+    ReadingBlock(l("ضغط الجو وأكل السمك","Air pressure & feeding"),SeaIcon.PRESSURE,category+number) {
+        if (band == null) return@ReadingBlock
+        if (delta != null) {
+            val trend=when {
+                abs(delta) < .5 -> l("مستقر تقريبًا","Nearly steady")
+                delta > 0 -> l("صاعد","Rising")
+                else -> l("هابط","Falling")
+            }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                BearingArrow(when { abs(delta)<.5 -> 90.0; delta>0 -> 0.0; else -> 180.0 },MaterialTheme.colorScheme.primary)
+                Text(trend+l(" خلال 3 ساعات  "," over 3 hours  ")+
+                    ltrValue((if (delta>0) "+" else "")+fmtPoint(delta,1)+" hPa"))
+            }
+        }
+        if (history.values.any { it.minutes > 0 }) {
+            PressureComparison(history,band)
+        } else {
+            Text(l("الضغط وحده لا يحدّد شهية السمك. سجّل مدة الصيد مع الموقع لمقارنة مصيدك عند ضغط مشابه.",
+                "Pressure alone cannot predict feeding. Log fishing time with a location to compare your own catch."),
+                style=MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable internal fun WindPanel(hour: CoastHour) {
+    val ar=LocalArabic.current
+    ReadingBlock(if(ar)"سرعة الرياح" else "Wind speed", SeaIcon.WIND, windBoth(hour.windKn,ar)) {
+        DirectionLine(hour.from,true)
+        Text((if(ar)"الهبّات  " else "Gusts  ")+windBoth(hour.gustKn,ar), style=MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable internal fun CurrentPanel(hour: CoastHour, siteIndex: Int) {
+    val ar=LocalArabic.current
+    fun l(a:String,e:String)=if(ar)a else e
+    val prefs=LocalContext.current.getSharedPreferences("coast_settings",0)
+    val key="targetDepth_$siteIndex"
+    var depth by remember(siteIndex) { mutableIntStateOf(prefs.getInt(key,20).coerceIn(5,80)) }
+    var slow by remember { mutableStateOf(prefs.getBoolean("slowJig",false)) }
+    var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    fun setDepth(meters:Int) {
+        depth=meters.coerceIn(5,80)
+        prefs.edit().putInt(key,depth).apply()
+    }
+    val grams=jigGrams(depth,hour.currentKmh,slow)
+    ReadingBlock(l("سرعة التيار السطحي","Surface current"),SeaIcon.CURRENT,windBoth(hour.currentKmh?.div(1.852),ar)) {
+        DirectionLine(hour.currentTo,false)
+        HorizontalDivider()
+        if (grams != null) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                SeaSymbol(SeaIcon.WEIGHT)
+                Column(Modifier.weight(1f)) {
+                    Text(l("جرّب جيغ بوزن $grams غرام","Try a $grams g jig"),fontWeight=FontWeight.SemiBold)
+                    Text((if(slow) l("بطيء","Slow pitch") else l("سريع","Speed jig"))+
+                        l(" • عمق تختاره $depth م"," • target depth $depth m"),style=MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick={editing=!editing}){Text(if(editing)l("تم","Done") else l("تعديل","Edit"))}
+            }
+            if (!prefs.contains(key)) Text(l("العمق الافتراضي 20 م. عدّله حسب عمق صيدك.",
+                "20 m is an example. Set your fishing depth."),style=MaterialTheme.typography.bodySmall)
+            if (editing) {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.SpaceBetween) {
+                    OutlinedButton({setDepth(depth-5)},enabled=depth>5){Text(ltrValue("− 5 m"))}
+                    Text(l("$depth متر","$depth m"))
+                    OutlinedButton({setDepth(depth+5)},enabled=depth<80){Text(ltrValue("+ 5 m"))}
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    listOf(false,true).forEach { type ->
+                        FilterChip(selected=slow==type,onClick={
+                            slow=type
+                            prefs.edit().putBoolean("slowJig",slow).apply()
+                        },label={Text(if(type)l("جيغ بطيء","Slow pitch") else l("جيغ سريع","Speed jig"))})
+                    }
+                }
+            }
+            Text(l("وزن تجريبي للجيغ العمودي. إذا مال الخيط كثيرًا، زِد الوزن تدريجيًا ضمن تحمّل القصبة.",
+                "Starting weight for vertical jigging. Adjust for line angle within your rod rating."),
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        } else Text(l("لا يوجد تقدير للوزن دون سرعة التيار.","Current speed is needed to estimate jig weight."))
+    }
+}
+
+@Composable internal fun BoatPanel(hour: CoastHour, channel: Boolean, stale: Boolean) {
+    val ar=LocalArabic.current
+    fun l(a:String,e:String)=if(ar)a else e
+    val risk=hour.boatRisk(channel,stale)
+    val wave=hour.rougherWave?.let { ltrValue(fmtPoint(it,2))+l(" متر"," m") } ?: "—"
+    ReadingBlock(l("الموج وصيد القارب الصغير","Waves & small-boat fishing"),SeaIcon.BOAT,
+        wave+"  ·  "+when(risk) {
+            BoatRisk.HIGH -> l("خطر مرتفع","High risk")
+            BoatRisk.CAUTION -> l("حذر","Caution")
+            BoatRisk.LOWER -> l("أقل خطورة نسبيًا","Relatively lower risk")
+            BoatRisk.UNKNOWN -> l("تقييم غير مكتمل","Incomplete assessment")
+        },risk.tint()) {
+        DirectionLine(hour.waveFrom,true)
+        val cause=when {
+            (hour.rougherWave ?: 0.0)>=2 -> l("موج عالٍ","High waves")
+            (hour.strongerWind ?: 0.0)>=20 || (hour.gustKn ?: 0.0)>=25 -> l("رياح أو هبّات قوية","Strong winds or gusts")
+            risk==BoatRisk.HIGH -> l("رياح قوية مع موج يتجاوز مترًا","Strong wind with waves over 1 m")
+            (hour.rougherWave ?: 0.0)>=1 -> l("الموج متر أو أكثر","Waves at least 1 m")
+            (hour.gustKn ?: 0.0)>=15 || (hour.strongerWind ?: 0.0)>=15 -> l("رياح أو هبّات ملحوظة","Elevated winds or gusts")
+            else -> ""
+        }
+        Text(when(risk){
+            BoatRisk.HIGH -> cause+l(". أجّل الصيد من القارب.",". Postpone boat fishing.")
+            BoatRisk.CAUTION -> cause+l(". قد يصعب تثبيت القارب والصيد.",". Fishing or keeping position may be difficult.")
+            BoatRisk.LOWER -> l("قد يناسب الصيد إذا سمحت التحذيرات المحلية وحدود قاربك.",
+                "Potentially suitable within boat limits and local advisories.")
+            BoatRisk.UNKNOWN -> if (stale) l("التوقع قديم. حدّث البيانات قبل تقييم الخروج.","Older forecast. Refresh before assessing conditions.")
+                else l("لا يمكن تقدير ملاءمة الخروج من هذه البيانات.","Cannot assess suitability from this data.")
+        })
+        Text(l("نعرض أعلى تقدير للنموذجين. قد تكون موجات منفردة أعلى بكثير.",
+            "Higher of the two forecasts. Individual waves can be much larger."),
+            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable internal fun WaterPanel(hour: CoastHour) {
+    val ar=LocalArabic.current
+    ReadingBlock(if(ar)"حرارة سطح البحر" else "Sea surface temperature",SeaIcon.TEMP,
+        hour.tempC?.let { ltrValue(fmtPoint(it,1)+" °C") } ?: "—") {}
+}

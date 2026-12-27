@@ -9,8 +9,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal val adenZone: ZoneOffset = ZoneOffset.ofHours(3)
-internal val adenClock: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US).withZone(adenZone)
-internal val adenStamp: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US).withZone(adenZone)
+internal val adenClock: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.US).withZone(adenZone)
+internal val adenStamp: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd h:mm a", Locale.US).withZone(adenZone)
 internal fun Long.adenDate(): LocalDate = Instant.ofEpochSecond(this).atOffset(adenZone).toLocalDate()
 internal fun Long.clock(): String = adenClock.format(Instant.ofEpochSecond(this))
 internal fun Long.stamp(): String = adenStamp.format(Instant.ofEpochSecond(this))

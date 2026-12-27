@@ -236,4 +236,8 @@ internal fun appArabic(c:android.content.Context):Boolean {val v=c.getSharedPref
 @Composable internal fun tr(s:String):String=translateText(s,LocalArabic.current)
 
 internal fun ltrValue(s:String)="\u2066"+s+"\u2069"
-@Composable internal fun localDate(ms:Long):String=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT,if(LocalArabic.current)java.util.Locale("ar") else java.util.Locale.ENGLISH).format(java.util.Date(ms))
+@Composable internal fun localDate(ms:Long):String {
+ val date=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM,if(LocalArabic.current)java.util.Locale("ar") else java.util.Locale.ENGLISH)
+ val time=java.text.SimpleDateFormat("h:mm a",java.util.Locale.US)
+ return date.format(java.util.Date(ms))+" · "+ltrValue(time.format(java.util.Date(ms)))
+}

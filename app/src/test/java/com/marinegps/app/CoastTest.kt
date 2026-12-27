@@ -54,8 +54,8 @@ class CoastTest {
         val series = loaded.sites[1]
         val rows = series.remaining(now)
         assertEquals(73, rows.size)
-        assertEquals("2026-12-24 23:00", rows.first().epoch.stamp())
-        assertEquals("2026-12-25 00:00", rows[1].epoch.stamp())
+        assertEquals("2026-12-24 11:00 PM", rows.first().epoch.stamp())
+        assertEquals("2026-12-25 12:00 AM", rows[1].epoch.stamp())
         assertNull(rows.first().gustKn)
         assertEquals(11.0, rows.first().windKn!!, 0.0)
         assertTrue(series.remaining(rows.last().epoch + 3600).isEmpty())
@@ -69,9 +69,9 @@ class CoastTest {
         assertNull(coastWarning(state.copy(status = CoastStatus.READY), false))
         val saved = state.copy(snapshot = good().parse(now))
         assertTrue(coastWarning(saved, true)!!.contains("أنت غير متصل"))
-        assertTrue(coastWarning(saved, true)!!.contains("2026-12-24 23:17"))
+        assertTrue(coastWarning(saved, true)!!.contains("2026-12-24 11:17 PM"))
         val fail = coastWarning(saved.copy(status = CoastStatus.FAILED), false)!!
-        assertTrue(fail.contains("failed") && !fail.contains("offline") && fail.contains("23:17"))
+        assertTrue(fail.contains("failed") && !fail.contains("offline") && fail.contains("11:17 PM"))
     }
 
     @Test fun emptyOrDamagedCacheNeverBlocksStartup() {
@@ -140,20 +140,22 @@ class CoastTest {
 
     @Test fun offlineAstronomyHandlesADayWithoutMoonset() {
         val day = coastSky(coastSites[0], LocalDate.of(2026,12,17))
-        assertEquals("11:59", day.moonrise!!.clock())
+        assertEquals("11:59 AM", day.moonrise!!.clock())
         assertNull(day.moonset)
         val full = coastSky(coastSites[0], LocalDate.of(2026,12,24))
-        assertEquals("18:11", full.moonrise!!.clock())
-        assertEquals("06:30", full.moonset!!.clock())
+        assertEquals("6:11 PM", full.moonrise!!.clock())
+        assertEquals("6:30 AM", full.moonset!!.clock())
         assertTrue(full.illuminated >= 99)
         assertTrue(full.sunset!! > full.sunrise!!)
     }
 
     @Test fun fishingComparisonNeedsCompleteFutureDaylightHours() {
         val rows = good().parse(now).sites[0].hours.mapIndexed { i, h ->
-            h.copy(currentKmh = 0.4, wamM = 1.0, gfsKn = if (i in 5..6) 8.0 else 22.0)
+            h.copy(currentKmh = 0.4, wamM = 0.8, periodS = 6.0, gustKn = 12.0, gfsKn = if (i in 5..6) 8.0 else 22.0)
         }
         val sky = CoastSky(rows[0].epoch, rows[9].epoch, null, null, 0, 0)
+        fun calmerWindow(data: List<CoastHour>, daylight: CoastSky, t: Long) =
+            fishingReport(data, rows[5].epoch.adenDate(), daylight, t, false).peaks.firstOrNull()?.start
         assertEquals(rows[5].epoch, calmerWindow(rows, sky, now))
         assertNull(calmerWindow(rows, sky, rows[7].epoch))
         assertNull(calmerWindow(rows.map { it.copy(gfsKn = null) }, sky, now))

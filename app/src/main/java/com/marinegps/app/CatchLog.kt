@@ -18,6 +18,7 @@ import org.json.JSONObject
 }
 @Composable internal fun CatchLog(fix:Location?){
  val c=LocalContext.current;val ar=LocalArabic.current
+ val forecast=LocalCoastSnapshot.current
  fun l(a:String,b:String)=if(ar)a else b
  val prefs=remember{c.getSharedPreferences("marine_fishing",0)}
  val loaded=remember{runCatching{val a=validateCatchEntries(JSONArray(prefs.getString("entries","[]")));(0 until a.length()).map{a.getJSONObject(it)}}}
@@ -54,7 +55,13 @@ import org.json.JSONObject
      if(method.isNotBlank())v.put("method",method)
      if(old!=null){
          if(old.has("lat"))v.put("lat",old.getDouble("lat")).put("lon",old.getDouble("lon"))
-     }else fix?.let{v.put("lat",it.latitude).put("lon",it.longitude)}
+         if(old.has("pressureHpa"))v.put("pressureHpa",old.getDouble("pressureHpa"))
+     }else fix?.let{
+         v.put("lat",it.latitude).put("lon",it.longitude)
+         forecast?.pressureAt(it.latitude,it.longitude,v.getLong("time")/1000L)?.let { hPa ->
+             v.put("pressureHpa",hPa)
+         }
+     }
      save(listOf(v)+records.filterNot{it.optString("id")==v.optString("id")})
      clearEntry()
  }){Text(l("حفظ المصيد","Save catch"))}
@@ -62,6 +69,7 @@ import org.json.JSONObject
  TextButton(enabled=records.isNotEmpty(),onClick={val i=android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/json").putExtra(android.content.Intent.EXTRA_TEXT,JSONArray(records).toString());c.startActivity(android.content.Intent.createChooser(i,null))}){Text(l("مشاركة السجل JSON","Share log JSON"))}
  records.forEach{v->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(8.dp)){Text(v.optString("species")+" • "+v.optInt("count"));Text(localDate(v.optLong("time")))
  if(v.has("effortMin"))Text(v.getInt("effortMin").toString()+l(" دقيقة"," min"))
+ if(v.has("pressureHpa"))Text(l("الضغط التقديري ","Estimated pressure ")+ltrValue(fmtPoint(v.getDouble("pressureHpa"),1)+" hPa"))
  if(v.has("method"))Text(v.optString("method"))
  Text(v.optString("weight")+" kg • "+v.optString("bait"));Text(v.optString("note"));if(v.has("lat"))Text(ltrValue(v.optString("lat")+", "+v.optString("lon")));Row{TextButton(onClick={editing=v.optString("id");species=v.optString("species");count=v.optInt("count").toString();weight=v.optString("weight");bait=v.optString("bait");note=v.optString("note");effort=v.optString("effortMin","");method=v.optString("method","")}){Text(l("تعديل","Edit"))};TextButton(onClick={deleting=v.optString("id")}){Text(l("حذف","Delete"))}}}}}
  if(deleting!=null)AlertDialog(onDismissRequest={deleting=null},text={Text(l("حذف سجل المصيد؟","Delete catch?"))},confirmButton={TextButton(onClick={save(records.filterNot{it.optString("id")==deleting});deleting=null}){Text(l("حذف","Delete"))}},dismissButton={TextButton(onClick={deleting=null}){Text(l("إلغاء","Cancel"))}})
