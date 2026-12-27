@@ -106,6 +106,11 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  var remove by remember{mutableStateOf<Waypoint?>(null)}
  var error by remember{mutableStateOf("")}
  var busy by remember{mutableStateOf(false)}
+ androidx.activity.compose.BackHandler(enabled=managing || expanded!=null) {
+     managing=false
+     selection=emptySet()
+     expanded=null
+ }
  val fix=currentFix(s)
  val filtered=remember(points,categoryFilter,search){points.filter{(categoryFilter.isEmpty()||it.category==categoryFilter)&&(it.name.contains(search,true)||it.category.contains(search,true)||it.notes.contains(search,true))}}
  val ranked=remember(filtered,fix?.latitude,fix?.longitude,order){rankWaypoints(filtered,fix?.latitude,fix?.longitude,WaypointOrder.valueOf(order))}

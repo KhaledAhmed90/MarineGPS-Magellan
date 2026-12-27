@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -24,9 +25,15 @@ import org.json.JSONObject
  val loaded=remember{runCatching{val a=validateCatchEntries(JSONArray(prefs.getString("entries","[]")));(0 until a.length()).map{a.getJSONObject(it)}}}
  if(loaded.isFailure){Text(l("تعذر قراءة سجل المصيد. لم يتم حذف البيانات.","Cannot read catch log. Data has been preserved."),color=MaterialTheme.colorScheme.error);return}
  var records by remember{mutableStateOf(loaded.getOrThrow())}
- var species by remember{mutableStateOf("")};var count by remember{mutableStateOf("1")};var weight by remember{mutableStateOf("")};var bait by remember{mutableStateOf("")};var note by remember{mutableStateOf("")};var editing by remember{mutableStateOf<String?>(null)};var deleting by remember{mutableStateOf<String?>(null)}
- var effort by remember{mutableStateOf("")}
- var method by remember{mutableStateOf("")}
+ var species by rememberSaveable{mutableStateOf("")}
+ var count by rememberSaveable{mutableStateOf("1")}
+ var weight by rememberSaveable{mutableStateOf("")}
+ var bait by rememberSaveable{mutableStateOf("")}
+ var note by rememberSaveable{mutableStateOf("")}
+ var editing by rememberSaveable{mutableStateOf<String?>(null)}
+ var deleting by remember{mutableStateOf<String?>(null)}
+ var effort by rememberSaveable{mutableStateOf("")}
+ var method by rememberSaveable{mutableStateOf("")}
  fun clearEntry(){
      editing=null; species=""; count="1"; weight=""; bait=""; note=""; effort=""; method=""
  }

@@ -58,6 +58,22 @@ class FishingReportTest {
         assertTrue(fishingReport(rows,date,sky,at(8),true).peaks.isEmpty())
     }
 
+    @Test fun windowsRankCurrentButNotWaterLevelMoonOrPressure() {
+        val now = at(7)
+        val calmCurrentAtNoon = day.mapIndexed { hour, row ->
+            row.copy(currentKmh = if (hour in 12..13) 0.1 else 3.0)
+        }
+        val flat = fishingReport(day,date,sky,now,false)
+        val ranked = fishingReport(calmCurrentAtNoon,date,sky,now,false)
+        assertEquals(at(7),flat.peaks.first().start)
+        assertEquals(at(12),ranked.peaks.first().start)
+        val changed = calmCurrentAtNoon.mapIndexed { hour, row ->
+            row.copy(levelM = if (hour in 12..13) -1.1 else .8, pressure = 1020.0 - hour)
+        }
+        val otherMoon = sky.copy(moonrise=at(7), moonset=at(15), phaseIndex=0, illuminated=0)
+        assertEquals(ranked.peaks,fishingReport(changed,date,otherMoon,now,false).peaks)
+    }
+
     @Test fun staleForecastPreservesReadingsWithoutRatingBoatConditionsOrOfferingWindows() {
         val cached = fishingReport(day,date,sky,at(7),channel=false,stale=true)
         assertTrue(cached.peaks.isEmpty())

@@ -335,8 +335,10 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             } }
             item { SeaLevel(hour, series.turns(day), units, state.site) }
             item { CoastPanel(label("كيف نقرأ التقرير؟","How to read the report"),SeaIcon.DETAILS) {
-                Text(label("نعرض حتى فترتين نهاريتين، كل منهما ساعتان. نقارن الرياح والموج والتيار ونستبعد الخطر المرتفع.",
-                    "Peak windows compare wind, waves and current across two-hour daylight periods. High-risk periods are excluded."))
+                Text(label("نقارن فترات نهارية من ساعتين بين الشروق والغروب. نأخذ أقوى رياح وأعلى موج وأسرع تيار في كل فترة، ونستبعد الخطر المرتفع. نعرض حتى فترتين من الفئة الأقل خطورة المتاحة.",
+                    "We compare two-hour windows between sunrise and sunset by their strongest wind, highest waves and fastest current. We exclude high risk and show up to two windows in the lowest available risk category."))
+                Text(label("المدّ والجزر وحركة القمر وتغيّر الضغط معروضة للمقارنة فقط. لا تدخل في ترتيب الفترات، ولا تتنبأ الألوان بشهية السمك.",
+                    "Tides, moon events and pressure changes are shown separately. They do not affect the ranking. The colors cannot predict fish feeding."))
                 Text(label("نفترض قاربًا صغيرًا مكشوفًا. من متر للموج أو 15 عقدة للرياح أو الهبّات يبدأ الحذر. قد تزيد الخطورة مع قصر الفترة أو التيارات أو ضعف الرؤية.",
                     "For a small open boat, caution begins at 1 m waves or 15 kn wind or gusts. Short periods, currents and poor visibility can add risk."))
                 Text(label("الضغط المتوسط في هذا العرض من 1010 إلى 1016 هكتوباسكال. التصنيف تقريبي، وليس مقياسًا لشهية السمك.",

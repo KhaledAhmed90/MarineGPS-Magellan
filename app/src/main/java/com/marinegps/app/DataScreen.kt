@@ -48,7 +48,7 @@ import androidx.room.withTransaction
  if(share)shareFile(c,ext,output) else save.launch("MarineGPS."+ext)
  }catch(e:Exception){message="Export failed: "+e.message}finally{busy=false}}}
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
- TextButton(onClick=back){Text(tr("Back to settings"))}
+ TextButton(onClick=back){Text(tr("Back"))}
  Text(tr("Data management"),style=MaterialTheme.typography.headlineSmall)
  Text(tr("Offline • Existing data is retained"))
  for(ext in listOf("gpx","kml","csv","json"))OutlinedButton(enabled=!busy,onClick={export(ext)},modifier=Modifier.fillMaxWidth()){Text(tr("Export")+" "+ext.uppercase())}

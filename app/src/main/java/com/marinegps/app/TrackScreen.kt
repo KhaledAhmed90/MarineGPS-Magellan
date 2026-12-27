@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
@@ -39,7 +40,7 @@ import androidx.compose.ui.Alignment
  var bulkDelete by remember{mutableStateOf(false)}
  var rename by remember{mutableStateOf<Track?>(null)}
  var renameValue by remember{mutableStateOf("")}
- var selected by remember{mutableStateOf<Long?>(null)}
+ var selected by rememberSaveable{mutableStateOf<Long?>(null)}
  var error by remember{mutableStateOf("")}
  val detail=tracks.firstOrNull{it.id==(selected?:active?.id)}
  fun command(action:String){
@@ -57,7 +58,14 @@ import androidx.compose.ui.Alignment
  TextButton(onClick={cancelRecording=true}){Text(if(LocalArabic.current)"إلغاء التسجيل" else "Discard",color=MaterialTheme.colorScheme.error)}
  }
  };if(error.isNotEmpty())Text(tr(error),color=MaterialTheme.colorScheme.error)
- var diagnostics by remember{mutableStateOf(false)}
+ var diagnostics by rememberSaveable{mutableStateOf(false)}
+ androidx.activity.compose.BackHandler(enabled=selection.isNotEmpty() || selected!=null || diagnostics) {
+     when {
+         selection.isNotEmpty() -> selection=emptySet()
+         selected!=null -> selected=null
+         else -> diagnostics=false
+     }
+ }
  LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)){
  if(active?.state=="recording")item{Text(tr(if(!health.running)"Recording service inactive — reconnect" else if(health.lastFix==0L||clock-health.lastFix>10000L)"Waiting for usable GPS" else "GPS connected"));TextButton(onClick={diagnostics=!diagnostics}){Text(tr(if(diagnostics)"Hide GPS diagnostics" else "GPS diagnostics"))};if(diagnostics){Text(tr("Last fix: ")+if(health.lastFix==0L)"—" else ((clock-health.lastFix).coerceAtLeast(0)/1000).toString()+" s ago");Text(tr("GPS accuracy: ")+(health.accuracy?.let{"± "+fmtPoint(it.toDouble(),1)+" m"}?:"—"));Text(tr("Session gaps: ")+health.gaps+" • "+((health.gapMillis+if(health.waitingSince>0)(clock-health.waitingSince).coerceAtLeast(0) else 0)/1000)+" s");Text(tr("Background service: ")+tr(if(health.running)"Active" else "Inactive"));val power=context.getSystemService(android.os.PowerManager::class.java);Text(tr("Power saving: ")+tr(if(power.isPowerSaveMode)"On" else "Off"));Text(tr("Battery optimization: ")+tr(if(power.isIgnoringBatteryOptimizations(context.packageName))"Exempt" else "Enabled"));TextButton(onClick={runCatching{context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+context.packageName)))}}){Text(tr("App battery settings"))};var recovery by remember{mutableStateOf(false)};TextButton(onClick={recovery=!recovery}){Text(tr("Recording help"))};if(recovery||!health.running){Text(tr("If recording stops updating, reconnect GPS."));OutlinedButton(onClick={command("reconnect")}){Text(tr("Reconnect GPS"))}}}}
  if(detail!=null)item{TrackDetail(detail,dao,unit,speedUnit)}

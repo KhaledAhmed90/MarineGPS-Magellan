@@ -2,7 +2,7 @@
 
 Offline marine navigation for Android 8.0 and later. The Arabic and English interfaces cover GPS fixes, waypoints, routes, TrackBack, track recording, anchor monitoring, and fishing tools.
 
-## 1.1.0 coastal preview 2
+## 1.1.0 coastal preview 3
 
 Open **Sea & fishing** on the dashboard or in fishing tools. Select one of 15 fixed public points between Ahwar, Aden and Bab el-Mandeb. The nearest point is matched locally when a GPS fix is available. The preview installs separately from RC7 and has its own private data.
 
@@ -11,6 +11,8 @@ Start with the daily chart. Tap a bar or a highlighted time to see a full hour i
 The app refreshes when brought to the foreground with a validated connection. Change this under **Settings → Refresh marine forecasts on open**. Manual refresh is available on the forecast screen. An offline launch shows the last successful save in Aden time or a first-use message. GNSS, navigation, logs, the sun and moon remain available offline.
 
 Read [coverage, limitations and device tests](COASTAL-FORECAST.md) before using the preview. The public Open-Meteo API is for non-commercial use.
+
+Android Back and in-app Back follow the screens you visited, including the tab that opened a tool. The forecast returns to the dashboard or the fishing form that opened it. Back leaves a destination available for resuming. **Stop navigation** clears it. Selecting Dashboard resets the screen history. Press Back there to confirm exit, or cancel to stay. Closing the app does not send a stop command to an active recording or anchor service.
 
 ## Earlier candidate · 1.0.0-RC7
 

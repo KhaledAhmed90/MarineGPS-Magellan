@@ -1,5 +1,6 @@
 package com.marinegps.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -7,6 +8,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
@@ -62,22 +65,68 @@ internal fun coordinate(v:Double,lat:Boolean,format:String):String {
 
 private fun number(v:Double,n:Int=1)=String.format(Locale.US,"%."+n+"f",v)
 private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5->Color(0xFFEAB308);6->Color(0xFF26A69A);4->Color(0xFFAB78E8);else->Color(0xFF9CA3AF)}
-@Composable internal fun MarineApp(s:GnssState,coast:CoastModel,request:()->Unit,settings:()->Unit){
+private val historySaver = listSaver<AppHistory, String>(
+    save = { it.save() }, restore = { AppHistory.restore(it) }
+)
+
+// Wreck targets are temporary and have no database id to reload on rotation.
+private val wreckSaver = listSaver<Waypoint?, Any>(
+    save = { w -> if (w == null) emptyList() else listOf(w.name, w.latitude, w.longitude, w.category, w.notes, w.createdAt) },
+    restore = { Waypoint(name=it[0] as String, latitude=it[1] as Double, longitude=it[2] as Double,
+        category=it[3] as String, notes=it[4] as String, createdAt=it[5] as Long) }
+)
+
+@Composable private fun ExitConfirmation(cancel: () -> Unit, exit: () -> Unit) {
+    val ar = LocalArabic.current
+    val track by TrackHealth.state.collectAsStateWithLifecycle()
+    val anchor by AnchorMonitor.state.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = cancel,
+        title = { Text(if (ar) "هل تريد الخروج من التطبيق؟" else "Exit the app?") },
+        text = if (track.running || anchor.active) {
+            { Text(if (ar) "الخروج لا يوقف تسجيل المسار أو تنبيه الرسو النشط في الخلفية."
+                else "Exiting leaves active track recording or anchor monitoring running in the background.") }
+        } else null,
+        confirmButton = { TextButton(onClick = exit) { Text(if (ar) "خروج" else "Exit") } },
+        dismissButton = { TextButton(onClick = cancel) { Text(tr("Cancel")) } }
+    )
+}
+
+@Composable internal fun MarineApp(s:GnssState,coast:CoastModel,request:()->Unit,settings:()->Unit,exit:()->Unit){
  val context=LocalContext.current
  val prefs=remember{context.getSharedPreferences("marine_settings",0)}
  val forecast by coast.state.collectAsStateWithLifecycle()
- var coastOpen by rememberSaveable{mutableStateOf(false)}
+ var history by rememberSaveable(stateSaver=historySaver){mutableStateOf(AppHistory())}
+ val savedScreens = rememberSaveableStateHolder()
+ val page = history.content
+ val tab = page.tab
+ val coastOpen = history.current == AppPage.FORECAST
+ fun open(next: AppPage) { history = history.open(next) }
+ fun goBack() { history = history.back() }
+ LaunchedEffect(history) {
+     AppPage.entries.filterNot { it in history.pages }.forEach { savedScreens.removeState(it.name) }
+ }
  val notices=remember{SnackbarHostState()}
- var toolsOpen by rememberSaveable{mutableStateOf(false)}
- var routesOpen by rememberSaveable{mutableStateOf(false)}
- var dataOpen by rememberSaveable{mutableStateOf(false)}
- var tab by rememberSaveable{mutableIntStateOf(0)}
- var choosingTarget by rememberSaveable{mutableStateOf(false)}
  var targetId by rememberSaveable{mutableStateOf<Long?>(null)}
  val dao=remember{WaypointDb.get(context).points()}
- val points by remember(dao){dao.observe()}.collectAsState(initial=emptyList())
- var wreckTarget by remember{mutableStateOf<Waypoint?>(null)}
- val target=wreckTarget?:points.firstOrNull{it.id==targetId}
+ val points by remember(dao){dao.observe()}.collectAsState(initial=null)
+ var wreckTarget by rememberSaveable(stateSaver=wreckSaver){mutableStateOf<Waypoint?>(null)}
+ val target=wreckTarget?:points?.firstOrNull{it.id==targetId}
+ fun stopNavigation() {
+     targetId = null
+     wreckTarget = null
+     history = history.withoutNavigation()
+ }
+ LaunchedEffect(points, targetId, wreckTarget) {
+     if (points != null && target == null && (targetId != null || AppPage.NAVIGATION in history.pages)) {
+         stopNavigation()
+     }
+ }
+ fun startNavigation(w: Waypoint, wreck: Boolean) {
+     wreckTarget = if (wreck) w else null
+     targetId = if (wreck) null else w.id
+     history = history.withoutNavigation().open(AppPage.NAVIGATION)
+ }
  val session=remember(targetId,wreckTarget){NavigationSession()}
  val navFix=currentFix(s)
  LaunchedEffect(targetId,wreckTarget,navFix?.elapsedRealtimeNanos){if(target!=null&&navFix!=null)session.add(RouteVertex(navFix.latitude,navFix.longitude),navFix.elapsedRealtimeNanos/1000000L)}
@@ -97,56 +146,70 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
      notices.currentSnackbarData?.dismiss()
      if(warning!=null && !coastOpen)notices.showSnackbar(warning,withDismissAction=true,duration=SnackbarDuration.Long)
  }
- if(coastOpen){
-     Dialog(onDismissRequest={coastOpen=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+ BackHandler { goBack() }
+ if (history.confirmingExit) {
+     ExitConfirmation(cancel = { history = history.copy(confirmingExit = false) }, exit = exit)
+ }
+ if (coastOpen) {
+     fun closeForecast() {
+         if (history.current == AppPage.FORECAST) goBack()
+     }
+     Dialog(onDismissRequest=::closeForecast,properties=DialogProperties(usePlatformDefaultWidth=false)){
          Surface(Modifier.fillMaxSize()){
              Column(Modifier.safeDrawingPadding().padding(horizontal=16.dp)){
-                 CoastScreen(forecast,coast,units,navFix){coastOpen=false}
+                 CoastScreen(forecast,coast,units,navFix,::closeForecast)
              }
          }
      }
  }
- Scaffold(snackbarHost={SnackbarHost(notices)},bottomBar={NavigationBar{labels.forEachIndexed{i,label->NavigationBarItem(selected=tab==i,onClick={coastOpen=false;tab=i;dataOpen=false;toolsOpen=false;if(i!=4)choosingTarget=false},icon={NavGlyph(i)},label={Text(tr(label),fontSize=10.sp,maxLines=1,softWrap=false)})}}}){padding->
+ Scaffold(snackbarHost={SnackbarHost(notices)},bottomBar={
+     NavigationBar {
+         labels.forEachIndexed { i, label ->
+             NavigationBarItem(selected=tab==i,
+                 onClick={history=history.selectTab(i,target!=null)},
+                 icon={NavGlyph(i)},label={Text(tr(label),fontSize=10.sp,maxLines=1,softWrap=false)})
+         }
+     }
+ }){padding->
  Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp)){
- if (!(tab == 4 && target != null && choosingTarget)) {
+ if (page != AppPage.PICKER) {
  Text("Marine GPS",style=if(tab==4)MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,modifier=Modifier.padding(top=if(tab==4)4.dp else 12.dp))
- Text((if(tab==4&&target!=null)"Navigation" else labels[tab]).let{tr(it)}+" • "+tr("Native GNSS"),color=MaterialTheme.colorScheme.primary)
+ Text((if(page==AppPage.NAVIGATION)"Navigation" else labels[tab]).let{tr(it)}+" • "+tr("Native GNSS"),color=MaterialTheme.colorScheme.primary)
  Spacer(Modifier.height(if(tab==4)4.dp else 12.dp))
  }
- when(tab){
- 5->TrackScreen(request,distance,units)
- 0->MarineDashboard(s,units,format,request,settings,forecast){coastOpen=true}
- 1->SignalScreen(s,usedOnly,{usedOnly=it})
- 2->SkyScreen(s,usedOnly,{usedOnly=it})
- 4 -> when {
-     toolsOpen -> MarineTools(s, distance, {coastOpen=true}, { w ->
-         wreckTarget = w
-         targetId = null
-         toolsOpen = false
-     }) { toolsOpen = false }
-     routesOpen -> RouteScreen(s, distance) { routesOpen = false }
-     target != null && choosingTarget -> DestinationPicker(
-         state = s, points = points, activeId = targetId, distanceUnit = distance,
-         onBack = { choosingTarget = false },
-         onSelect = { point ->
-             wreckTarget = null
-             targetId = point.id
-             choosingTarget = false
-         }
-     )
-     target != null -> NavigationScreen(s, target, distance, units, session, { choosingTarget = true }) {
-         targetId = null
-         wreckTarget = null
-         choosingTarget = false
-     }
-     dataOpen -> DataScreen { dataOpen = false }
-     else -> WaypointScreen(s, distance, format, { dataOpen = true },
-         tools = { toolsOpen = true }, routes = { routesOpen = true }) {
-         targetId = it.id
-         choosingTarget = false
+ if (target != null && (page == AppPage.WAYPOINTS || page == AppPage.TOOLS)) {
+     TextButton(onClick={open(AppPage.NAVIGATION)}) {
+         Text((if (arabic) "متابعة الملاحة إلى " else "Resume navigation to ") + target.name, maxLines=1)
      }
  }
- 3->if(dataOpen) DataScreen{dataOpen=false} else LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp)){
+ savedScreens.SaveableStateProvider(page.name) {
+ when(page){
+ AppPage.TRACKS -> TrackScreen(request,distance,units)
+ AppPage.HOME -> MarineDashboard(s,units,format,request,settings,forecast){open(AppPage.FORECAST)}
+ AppPage.SATELLITES -> SignalScreen(s,usedOnly,{usedOnly=it})
+ AppPage.SKY -> SkyScreen(s,usedOnly,{usedOnly=it})
+ AppPage.TOOLS -> MarineTools(s, distance, {open(AppPage.FISHING)}, {startNavigation(it,true)}, ::goBack)
+ AppPage.FISHING -> FishingTools(s,distance,{open(AppPage.FORECAST)},::goBack)
+ AppPage.ROUTES -> RouteScreen(s,distance,::goBack)
+ AppPage.PICKER -> DestinationPicker(
+     state = s, points = points.orEmpty(), activeId = targetId, distanceUnit = distance,
+     onBack = ::goBack,
+     onSelect = { point ->
+         wreckTarget = null
+         targetId = point.id
+         goBack()
+     }
+ )
+ AppPage.NAVIGATION -> if (target != null) {
+     NavigationScreen(s,target,distance,units,session,{open(AppPage.PICKER)},::stopNavigation)
+ } else {
+     LinearProgressIndicator(Modifier.fillMaxWidth())
+ }
+ AppPage.WAYPOINT_DATA, AppPage.SETTINGS_DATA -> DataScreen(::goBack)
+ AppPage.WAYPOINTS -> WaypointScreen(s,distance,format,{open(AppPage.WAYPOINT_DATA)},
+     tools={open(AppPage.TOOLS)},routes={open(AppPage.ROUTES)}) { startNavigation(it,false) }
+ AppPage.FORECAST -> Unit // Drawn over the caller in the dialog above.
+ AppPage.SETTINGS -> LazyColumn(verticalArrangement=Arrangement.spacedBy(4.dp)){
  item{CompactSetting("Language",listOf("system","ar","en"),language,{language=it;prefs.edit().putString("language",it).apply()})}
  item{CompactSetting("Speed units",listOf("kn","km/h","m/s"),units,{units=it;prefs.edit().putString("speed",it).apply()})}
  item{CompactSetting("Distance units",listOf("NM","km","mi"),distance,{distance=it;prefs.edit().putString("distance",it).apply()})}
@@ -155,13 +218,14 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  item{CompactSetting("Coordinate format",listOf("DD","DDM","DMS"),format,{format=it;prefs.edit().putString("coordinates",it).apply()})}
  item{Button(onClick=request){Text(tr("Location permission"))}}
  item{OutlinedButton(onClick=settings){Text(tr("Android location settings"))}}
- item{Button(onClick={dataOpen=true}){Text(tr("Data management"))}}
+ item{Button(onClick={open(AppPage.SETTINGS_DATA)}){Text(tr("Data management"))}}
  item{Text(BuildConfig.VERSION_NAME+" • "+tr("Offline GNSS"));PerformanceDiagnostics()}
  item{Text(tr("Experimental navigation aid. Not a certified marine instrument."))}
  }
  }
  }
  }
+}
 }
 }
 }
