@@ -65,7 +65,6 @@ internal fun coordinate(v:Double,lat:Boolean,format:String):String {
 }
 
 private fun number(v:Double,n:Int=1)=String.format(Locale.US,"%."+n+"f",v)
-private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5->Color(0xFFEAB308);6->Color(0xFF26A69A);4->Color(0xFFAB78E8);else->Color(0xFF9CA3AF)}
 private val historySaver = listSaver<AppHistory, String>(
     save = { it.save() }, restore = { AppHistory.restore(it) }
 )
@@ -141,7 +140,8 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  var format by remember{mutableStateOf(prefs.getString("coordinates","DD")?:"DD")}
  val dark=when(appearance){"Dark"->true;"Light"->false;else->isSystemInDarkTheme()}
  CompositionLocalProvider(LocalCoastSnapshot provides forecast.snapshot, LocalFishingSite provides forecast.site, LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
- MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFF65DBC0),secondaryContainer=Color(0xFF204C47))else lightColorScheme(primary=Color(0xFF006B59),secondaryContainer=Color(0xFFB5EBDD))){
+ MaterialTheme(colorScheme=if(dark) MarineNight else MarineDay){
+ MarineWindowBars(day = !dark)
  val warning=coastWarning(forecast,arabic)
  LaunchedEffect(forecast.opening,warning){
      notices.currentSnackbarData?.dismiss()
@@ -155,7 +155,8 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
      fun closeForecast() {
          if (history.current == AppPage.FORECAST) goBack()
      }
-     Dialog(onDismissRequest=::closeForecast,properties=DialogProperties(usePlatformDefaultWidth=false)){
+     Dialog(onDismissRequest=::closeForecast,properties=DialogProperties(usePlatformDefaultWidth=false, decorFitsSystemWindows=dark)){
+         MarineWindowBars(day = !dark)
          Surface(Modifier.fillMaxSize()){
              Column(Modifier.safeDrawingPadding().padding(horizontal=16.dp)){
                  CoastScreen(forecast,coast,units,navFix,::closeForecast) {
@@ -167,9 +168,14 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
      }
  }
  Scaffold(snackbarHost={SnackbarHost(notices)},bottomBar={
-     NavigationBar {
+     val colors = MaterialTheme.colorScheme
+     val navItems = if (dark) NavigationBarItemDefaults.colors() else NavigationBarItemDefaults.colors(
+         indicatorColor = colors.primary, selectedIconColor = colors.onPrimary,
+         selectedTextColor = colors.onSurface
+     )
+     NavigationBar(containerColor = if (dark) NavigationBarDefaults.containerColor else colors.surfaceDim) {
          labels.forEachIndexed { i, label ->
-             NavigationBarItem(selected=tab==i,
+             NavigationBarItem(selected=tab==i, colors = navItems,
                  onClick={history=history.selectTab(i,target!=null)},
                  icon={NavGlyph(i)},label={Text(tr(label),fontSize=10.sp,maxLines=1,softWrap=false)})
          }
@@ -255,6 +261,7 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
 @Composable private fun DataCard(label:String,value:String){Card(Modifier.fillMaxWidth()){Column(Modifier.padding(8.dp)){Text(tr(label),style=MaterialTheme.typography.bodySmall);Text(if(label=="Coordinates")ltrValue(value) else value,fontSize=20.sp)}}}
 @Composable private fun Filter(usedOnly:Boolean,change:(Boolean)->Unit){Row(verticalAlignment=Alignment.CenterVertically){Text(tr("Used satellites only"),Modifier.weight(1f));Switch(checked=usedOnly,onCheckedChange=change)}}
 @Composable private fun SignalScreen(s:GnssState,usedOnly:Boolean,change:(Boolean)->Unit){
+ val plots=MaterialTheme.colorScheme.plots
  val rows=groups(s).filter{!usedOnly||it.any{v->v.used}}.sortedByDescending{g->g.maxOf{it.cn0}}
  Filter(usedOnly,change)
  Text(tr("Satellites: ")+groups(s).count{g->g.any{it.used}}+" "+tr("used")+" / "+groups(s).size+" "+tr("visible"))
@@ -266,12 +273,13 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  Text(constellationName(first.system)+" "+first.id+" · "+group.size+" "+tr(if(group.size==1)"signal" else "signals"),style=MaterialTheme.typography.titleMedium)
  group.sortedByDescending{it.cn0}.forEach{sat->
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(band(sat)+if(sat.used)" ✓" else "");Text(ltrValue(number(sat.cn0.toDouble())+" dB-Hz"))}
- Canvas(Modifier.fillMaxWidth().height(8.dp)){drawRoundRect(color=Color.Gray.copy(alpha=0.25f),cornerRadius=androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()));drawRoundRect(color=satColor(sat.system),size=androidx.compose.ui.geometry.Size(size.width*(sat.cn0/60f).coerceIn(0f,1f),size.height),cornerRadius=androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))}
+ Canvas(Modifier.fillMaxWidth().height(8.dp)){drawRoundRect(color=Color.Gray.copy(alpha=0.25f),cornerRadius=androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()));drawRoundRect(color=plots.satellite(sat.system),size=androidx.compose.ui.geometry.Size(size.width*(sat.cn0/60f).coerceIn(0f,1f),size.height),cornerRadius=androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))}
  Text(tr("Az")+" "+number(sat.azimuth.toDouble(),0)+"° · "+tr("El")+" "+number(sat.elevation.toDouble(),0)+"°"+(sat.frequency?.let{" · "+number(it/1e6)+" MHz"}?:""),style=MaterialTheme.typography.bodySmall)
  }}}
  }
 }
 @Composable private fun SkyScreen(s:GnssState,usedOnly:Boolean,change:(Boolean)->Unit){
+ val plots=MaterialTheme.colorScheme.plots
  val rows=groups(s).map{g->g.maxByOrNull{it.cn0}!!.copy(used=g.any{it.used})}.filter{(!usedOnly||it.used)&&it.elevation in 0f..90f&&it.azimuth.isFinite()}
  val grid=MaterialTheme.colorScheme.outline
  val ink=MaterialTheme.colorScheme.onSurface
@@ -289,13 +297,13 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  val a=sat.azimuth*PI/180;val d=r*(90-sat.elevation)/90
  sat to Offset(c.x+(d*sin(a)).toFloat(),c.y-(d*cos(a)).toFloat())
  }
- positions.forEach{(sat,pt)->drawCircle(satColor(sat.system),4.dp.toPx(),pt);if(sat.used)drawCircle(ink,6.dp.toPx(),pt,style=Stroke(1.dp.toPx()))}
+ positions.forEach{(sat,pt)->drawCircle(plots.satellite(sat.system),4.dp.toPx(),pt);if(sat.used)drawCircle(ink,6.dp.toPx(),pt,style=Stroke(1.dp.toPx()))}
  positions.forEach{(sat,pt)->
  val label=(when(sat.system){1->"G";3->"R";4->"J";5->"C";6->"E";2->"S";7->"I";else->"?"})+sat.id
  val w=paint.measureText(label)/2+3.dp.toPx();val h=7.dp.toPx()
  val candidates=(1..5).flatMap{ring->(0..7).map{k->val a=k*PI/4;val d=(12+ring*9).dp.toPx();Offset(pt.x+(d*cos(a)).toFloat(),pt.y+(d*sin(a)).toFloat())}}
  val chosen=candidates.firstOrNull{p->val rect=androidx.compose.ui.geometry.Rect(p.x-w,p.y-h,p.x+w,p.y+h);rect.left>=0&&rect.top>=0&&rect.right<=size.width&&rect.bottom<=size.height&&occupied.none{it.overlaps(rect)}&&positions.none{(_,q)->rect.inflate(5.dp.toPx()).contains(q)}}
- if(chosen!=null){occupied.add(androidx.compose.ui.geometry.Rect(chosen.x-w,chosen.y-h,chosen.x+w,chosen.y+h));drawLine(satColor(sat.system),pt,chosen,1.dp.toPx());drawContext.canvas.nativeCanvas.drawText(label,chosen.x,chosen.y-(paint.ascent()+paint.descent())/2,paint)}
+ if(chosen!=null){occupied.add(androidx.compose.ui.geometry.Rect(chosen.x-w,chosen.y-h,chosen.x+w,chosen.y+h));drawLine(plots.satellite(sat.system),pt,chosen,1.dp.toPx());drawContext.canvas.nativeCanvas.drawText(label,chosen.x,chosen.y-(paint.ascent()+paint.descent())/2,paint)}
  }
 
  }
@@ -303,7 +311,7 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  }}}
  item{Text(tr("Outlined dots = used in fix. Lines connect labels to true positions. Center = zenith."))}
  if(rows.isEmpty())item{Text(tr("Waiting for satellite positions"))}
- items(rows.groupBy{it.system}.entries.toList()){entry->Row(verticalAlignment=Alignment.CenterVertically){Canvas(Modifier.size(16.dp)){drawCircle(satColor(entry.key))};Spacer(Modifier.width(8.dp));Text(constellationName(entry.key)+" · "+entry.value.size+" "+tr(if(entry.value.size==1)"satellite" else "satellites"))}}
+ items(rows.groupBy{it.system}.entries.toList()){entry->Row(verticalAlignment=Alignment.CenterVertically){Canvas(Modifier.size(16.dp)){drawCircle(plots.satellite(entry.key))};Spacer(Modifier.width(8.dp));Text(constellationName(entry.key)+" · "+entry.value.size+" "+tr(if(entry.value.size==1)"satellite" else "satellites"))}}
  }
 }
 

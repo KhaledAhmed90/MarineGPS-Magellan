@@ -17,8 +17,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 @Composable internal fun AnchorRange(distance:Double,radius:Int){
  val ar=LocalArabic.current
+ val plots=MaterialTheme.colorScheme.plots
  Text(if(ar)"نطاق الرسو (المسافة فقط)" else "Anchor range (distance only)")
- Canvas(Modifier.fillMaxWidth().height(120.dp)){val scale=size.minDimension*.4f/maxOf(radius.toDouble(),distance);drawCircle(Color.Gray,(radius*scale).toFloat(),style=Stroke(2.dp.toPx()));drawCircle(if(distance>=radius)Color.Red else Color(0xff55c9ad),(distance*scale).toFloat(),style=Stroke(3.dp.toPx()));drawCircle(Color.Gray,3.dp.toPx())}
+ Canvas(Modifier.fillMaxWidth().height(120.dp)){val scale=size.minDimension*.4f/maxOf(radius.toDouble(),distance);drawCircle(Color.Gray,(radius*scale).toFloat(),style=Stroke(2.dp.toPx()));drawCircle(if(distance>=radius)plots.hazard else plots.anchor,(distance*scale).toFloat(),style=Stroke(3.dp.toPx()));drawCircle(Color.Gray,3.dp.toPx())}
 }
 @Composable internal fun CatchLog(fix:Location?){
  val c=LocalContext.current;val ar=LocalArabic.current

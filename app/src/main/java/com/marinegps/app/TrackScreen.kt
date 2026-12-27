@@ -21,7 +21,6 @@ import kotlin.math.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import androidx.room.withTransaction
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Alignment
@@ -90,6 +89,7 @@ internal fun niceScale(max:Double):Double {if(!max.isFinite()||max<=0)return 0.0
  val color=MaterialTheme.colorScheme.primary
  val ink=MaterialTheme.colorScheme.onSurface
  val grid=MaterialTheme.colorScheme.outline
+ val plots=MaterialTheme.colorScheme.plots
  Text(tr("North-up • Green: start • Orange: end/current"),style=MaterialTheme.typography.bodySmall)
  Canvas(Modifier.fillMaxWidth().height(220.dp)){
  for(i in 1..4){val x=size.width*i/5;val y=size.height*i/5;drawLine(grid.copy(alpha=0.15f),Offset(x,0f),Offset(x,size.height));drawLine(grid.copy(alpha=0.15f),Offset(0f,y),Offset(size.width,y))}
@@ -100,7 +100,7 @@ internal fun niceScale(max:Double):Double {if(!max.isFinite()||max<=0)return 0.0
  val scale=minOf((size.width-48.dp.toPx()).coerceAtLeast(1f)/(maxX-minX).coerceAtLeast(0.0002),(size.height-48.dp.toPx()).coerceAtLeast(1f)/(maxY-minY).coerceAtLeast(0.0002))
  val pos=xy.map{Offset(center.x+((it.first-(minX+maxX)/2)*scale).toFloat(),center.y-((it.second-(minY+maxY)/2)*scale).toFloat())}
  for(i in 1 until pos.size)if(points[i].segment==points[i-1].segment)drawLine(color,pos[i-1],pos[i],3f)
- drawCircle(Color(0xFF22A65A),5.dp.toPx(),pos.first());drawCircle(Color(0xFFFF9800),4.dp.toPx(),pos.last())
+ drawCircle(plots.start,5.dp.toPx(),pos.first());drawCircle(plots.goal,4.dp.toPx(),pos.last())
  val metersPerPixel=111195.0/scale
  val maxMeters=size.width*0.25*metersPerPixel
  val bar=niceScale(maxMeters)

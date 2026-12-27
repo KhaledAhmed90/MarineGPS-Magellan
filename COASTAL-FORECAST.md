@@ -49,7 +49,7 @@ Build with JDK 17, Gradle 8.9, Android SDK 35 and Build Tools 35.0.0 using `grad
 3. Force-stop, disconnect and reopen. Confirm the exact saved timestamp, forecast and selected site survive. Confirm no new date is assigned on a failed request.
 4. Check the no-connection message after returning from the background, network recovery, a captive portal, an unavailable service and disabled automatic refresh. Check that absence of GPS permission does not block forecasts.
 5. After the cached horizon passes, confirm the warning and absence of stale current readings. Check the four local astronomy dates.
-6. Check Arabic and English, dark mode, narrow screens and returning to an unfinished catch. Log positive and zero catches with effort and test a backup round trip on the preview only.
+6. Check Arabic and English, narrow screens and returning to an unfinished catch. Switch between Light, Dark and System with the phone in each appearance. Check system icons on both the dashboard and forecast, risk labels, selected chart hours and the satellite legend. Log positive and zero catches with effort and test a backup round trip on the preview only.
 7. Tap a bar and change the depth, method, day and site. Check that the chosen hour stays fixed across the hour boundary, that the depth is remembered per site, and that noon and midnight use the correct AM/PM labels.
 8. Field-check the forecasts against independent observations before operational use, particularly in shallow water and the strait.
 

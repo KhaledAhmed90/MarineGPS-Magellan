@@ -88,8 +88,9 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     val ar = LocalArabic.current
     val now = coastNow()
     val current = state.snapshot?.takeIf { now >= it.updated - 60 }?.sites?.get(state.site)?.remaining(now)?.firstOrNull()
+    val colors = MaterialTheme.colorScheme
     Card(onClick = open, modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        colors = CardDefaults.cardColors(containerColor = if (colors.isDay) colors.primaryContainer else colors.secondaryContainer)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 SeaSymbol(SeaIcon.FISH)
@@ -98,7 +99,9 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             }
             current?.let {
                 if (now - (state.snapshot?.updated ?: 0L) < 21600L) {
-                    Text(it.boatRisk(state.site == 14).title(ar),style=MaterialTheme.typography.titleSmall)
+                    val risk = it.boatRisk(state.site == 14)
+                    Text(risk.title(ar), style = MaterialTheme.typography.titleSmall,
+                        color = if (colors.isDay) risk.tint() else LocalContentColor.current)
                 }
                 Text((if (ar) "الرياح  " else "Wind  ") + windBoth(it.windKn,ar))
                 Text((if (ar) "الموج  " else "Waves  ") + it.rougherWave.measure(" m",2) +

@@ -16,7 +16,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -35,11 +34,11 @@ internal fun dayCaption(day: LocalDate, today: LocalDate, ar: Boolean): String =
 }
 
 @Composable internal fun BoatRisk.tint(): Color {
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.4f
+    val plots = MaterialTheme.colorScheme.plots
     return when (this) {
-        BoatRisk.LOWER -> if (dark) Color(0xff70e6b1) else Color(0xff006544)
-        BoatRisk.CAUTION -> if (dark) Color(0xffffcf72) else Color(0xff8a4b00)
-        BoatRisk.HIGH -> if (dark) Color(0xffff9b98) else Color(0xffb02030)
+        BoatRisk.LOWER -> plots.calmer
+        BoatRisk.CAUTION -> plots.caution
+        BoatRisk.HIGH -> plots.danger
         BoatRisk.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
@@ -55,11 +54,11 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     chart: TripPlan, index: Int, cursor: Int, choose: (Long)->Unit
 ) {
     val ar=LocalArabic.current
-    val dark=MaterialTheme.colorScheme.surface.luminance()<.4f
+    val plots=MaterialTheme.colorScheme.plots
     val ink=MaterialTheme.colorScheme.onSurface
     val grey=ink.copy(alpha=.19f)
-    val violet=if (dark) Color(0xffc7a5ff) else Color(0xff734aca)
-    val blue=if (dark) Color(0xff76c1fc) else Color(0xff2a74ad)
+    val violet=plots.fish
+    val blue=plots.sea
     val green=BoatRisk.LOWER.tint()
     val red=BoatRisk.HIGH.tint()
     val amber=BoatRisk.CAUTION.tint()
@@ -110,7 +109,7 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
             val align=s.combined
             val ease=s.sea?.ease ?: .5f
             val (tint,value)=when(index) {
-                0->if(s.signal==null) grey to .05f else lerp(blue.copy(alpha=.42f),violet,s.signal) to s.signal
+                0->if(s.signal==null) grey to .05f else lerp(plots.weakSignal,violet,s.signal) to s.signal
                 1->when(s.sea?.risk){
                     BoatRisk.HIGH -> red to .20f
                     BoatRisk.CAUTION -> lerp(amber,red,(1-ease)*.35f) to (.28f+ease*.18f)
@@ -119,8 +118,8 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
                 }
                 else->when {
                     align==null -> grey to .05f
-                    s.risk==BoatRisk.CAUTION -> amber.copy(alpha=.55f+.45f*align) to align
-                    else -> lerp(blue.copy(alpha=.35f),green,align) to align
+                    s.risk==BoatRisk.CAUTION -> amber.copy(alpha=plots.weakCautionAlpha+(1f-plots.weakCautionAlpha)*align) to align
+                    else -> lerp(plots.weakOverlap,green,align) to align
                 }
             }
             val h=(size.height-10.dp.toPx())*(.10f+.9f*value)
@@ -171,8 +170,10 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
             l("خطر مرتفع نهارًا • أجّل الرحلة","High daytime risk • postpone")
         else -> l("لا توجد فترة كاملة مرشّحة للقارب","No full boat window to suggest")
     }
+    val scheme = MaterialTheme.colorScheme
+    val reportColor = if (scheme.isDay) scheme.surfaceContainer else lerp(scheme.surface,color,.075f)
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),
-        colors=CardDefaults.cardColors(containerColor=lerp(MaterialTheme.colorScheme.surface,color,.075f))) {
+        colors=CardDefaults.cardColors(containerColor=reportColor)) {
         Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Text(l("تقرير الصيد • ","Fishing • ")+dayCaption(day,now.adenDate(),ar),color=color,
                 style=MaterialTheme.typography.labelLarge)

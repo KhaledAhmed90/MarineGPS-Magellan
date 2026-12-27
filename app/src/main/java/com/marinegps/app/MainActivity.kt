@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -30,13 +29,10 @@ class MainActivity:ComponentActivity(){
  if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(0).getBoolean("notificationAsked",false)){getPreferences(0).edit().putBoolean("notificationAsked",true).apply();notifications.launch(Manifest.permission.POST_NOTIFICATIONS)}
  setContent{
  val state by model.state.collectAsStateWithLifecycle()
- val dark=androidx.compose.foundation.isSystemInDarkTheme()
- MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFF65DBC0))else lightColorScheme(primary=Color(0xFF006B59))){
  MarineApp(state,coast,
      request={permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))},
      settings={startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))},
      exit={finish()})
- }
  }
  }
  override fun onStart(){super.onStart();model.start();coast.open()}

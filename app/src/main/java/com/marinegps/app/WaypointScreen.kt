@@ -76,7 +76,7 @@ internal fun FollowNearest(
         fix==null || grade=="Poor" -> MaterialTheme.colorScheme.error
         grade=="Good" -> MaterialTheme.colorScheme.primary
         MaterialTheme.colorScheme.background.luminance()<0.5f -> androidx.compose.ui.graphics.Color(0xFFFFC857)
-        else -> androidx.compose.ui.graphics.Color(0xFF895000)
+        else -> MaterialTheme.colorScheme.plots.caution
     }
     Text(label+elapsed,style=MaterialTheme.typography.bodySmall,color=ink)
 }

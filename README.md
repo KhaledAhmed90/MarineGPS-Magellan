@@ -2,7 +2,9 @@
 
 Offline marine navigation for Android 8.0 and later. The Arabic and English interfaces cover GPS fixes, waypoints, routes, TrackBack, track recording, anchor monitoring, and fishing tools.
 
-## 1.1.0 coastal preview 4
+## 1.1.0 coastal preview 5
+
+The light appearance uses muted blue-gray backgrounds, lighter reading cards and dark system icons. Choose **Settings → Appearance → Light** to try it independently of your phone theme. **System** follows Android's day and night setting.
 
 Open **Sea & fishing** on the dashboard or in fishing tools. Select one of 15 fixed public points between Ahwar, Aden and Bab el-Mandeb. The nearest point is matched locally when a GPS fix is available. The preview installs separately from RC7 and has its own private data.
 
