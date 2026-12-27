@@ -2,6 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
  namespace = "com.marinegps.app"
  compileSdk = 35
+ buildToolsVersion = "35.0.0"
  defaultConfig { applicationId = "com.marinegps.app"; minSdk = 26; targetSdk = 35; versionCode = 28; versionName = "1.1.0-dev" }
  signingConfigs {
   getByName("debug") {

@@ -12,7 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-@Composable internal fun MarineTools(s:GnssState,unit:String,navigate:(Waypoint)->Unit,back:()->Unit){
+@Composable internal fun MarineTools(s:GnssState,unit:String,forecast:()->Unit,navigate:(Waypoint)->Unit,back:()->Unit){
  val c=LocalContext.current;val ar=LocalArabic.current;val scope=rememberCoroutineScope()
  fun label(a:String,e:String)=if(ar)a else e
  val file=remember{java.io.File(c.filesDir,"wrecks-ukho.geojson")}
@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
  LaunchedEffect(Unit){rows=withContext(Dispatchers.IO){runCatching{loadWreckCatalogue(c)}.getOrDefault(emptyList())}}
  val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)scope.launch{runCatching{withContext(Dispatchers.IO){val bytes=c.contentResolver.openInputStream(uri)!!.use{readBounded(it)};require(bytes.size<=8000000);val raw=bytes.toString(Charsets.UTF_8);val parsed=parseWrecks(raw);require(parsed.isNotEmpty());val atomic=android.util.AtomicFile(file);val stream=atomic.startWrite();try{stream.write(bytes);atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e};parsed}}.onSuccess{rows=it;message=""}.onFailure{message=label("ملف غير صالح","Invalid file")}}}
  var extra by remember{mutableStateOf(false)}
- if(extra){FishingTools(s,unit){extra=false};return}
+ if(extra){FishingTools(s,unit,forecast){extra=false};return}
  var radius by remember{mutableIntStateOf(50)};var query by remember{mutableStateOf("")}
  var depthFilter by remember{mutableIntStateOf(0)}
  val fix=currentFix(s);val nearby=(if(fix==null)rows.map{it to Double.NaN} else nearbyWrecks(rows,fix.latitude,fix.longitude,radius)).filter{(it.first.name.contains(query,true)||it.first.id.contains(query)) && when(depthFilter){1->it.first.depth!=null;2->it.first.depth?.let{d->d<=20}==true;3->it.first.depth==null;else->true}}

@@ -13,7 +13,7 @@ internal fun readBounded(input:java.io.InputStream):ByteArray{
  while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=8000000);out.write(buf,0,n)}
  return out.toByteArray()
 }
-@Composable internal fun FishingTools(s:GnssState,unit:String,back:()->Unit){
+@Composable internal fun FishingTools(s:GnssState,unit:String,forecast:()->Unit,back:()->Unit){
  val c=LocalContext.current;val ar=LocalArabic.current
  fun label(a:String,e:String)=if(ar)a else e
  val prefs=remember{c.getSharedPreferences("marine_fishing",0)}
@@ -27,6 +27,7 @@ internal fun readBounded(input:java.io.InputStream):ByteArray{
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
  Text(label("أدوات الصيد","Fishing tools"),style=MaterialTheme.typography.titleLarge)
  fix?.let{val date=java.time.LocalDate.now();val times=sunTimes(date,it.latitude,it.longitude);Text(label("الشروق والغروب (تقريبي)","Sunrise / sunset (approx.)"));val fmt=java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(java.time.ZoneId.systemDefault());Text(label("الشروق: ","Sunrise: ")+(times?.get(0)?.let{fmt.format(it)}?:"—"));Text(label("الغروب: ","Sunset: ")+(times?.get(1)?.let{fmt.format(it)}?:"—"))}
+ OutlinedButton(onClick=forecast){Text(label("توقعات البحر والقمر وظروف الصيد","Marine forecast, moon & fishing conditions"))}
  CatchLog(fix)
  Text(log)
  Text(label("قياس الانجراف","Drift measurement"))

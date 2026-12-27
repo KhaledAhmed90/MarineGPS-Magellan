@@ -21,6 +21,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.Path
 import java.util.Locale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private fun groups(s:GnssState)=s.satellites.groupBy{it.system to it.id}.values.toList()
 private fun band(s:Satellite):String {
@@ -57,9 +60,12 @@ internal fun coordinate(v:Double,lat:Boolean,format:String):String {
 
 private fun number(v:Double,n:Int=1)=String.format(Locale.US,"%."+n+"f",v)
 private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5->Color(0xFFEAB308);6->Color(0xFF26A69A);4->Color(0xFFAB78E8);else->Color(0xFF9CA3AF)}
-@Composable fun MarineApp(s:GnssState,request:()->Unit,settings:()->Unit){
+@Composable internal fun MarineApp(s:GnssState,coast:CoastModel,request:()->Unit,settings:()->Unit){
  val context=LocalContext.current
  val prefs=remember{context.getSharedPreferences("marine_settings",0)}
+ val forecast by coast.state.collectAsStateWithLifecycle()
+ var coastOpen by rememberSaveable{mutableStateOf(false)}
+ val notices=remember{SnackbarHostState()}
  var toolsOpen by rememberSaveable{mutableStateOf(false)}
  var routesOpen by rememberSaveable{mutableStateOf(false)}
  var dataOpen by rememberSaveable{mutableStateOf(false)}
@@ -84,7 +90,21 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  val dark=when(appearance){"Dark"->true;"Light"->false;else->isSystemInDarkTheme()}
  CompositionLocalProvider(LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
  MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFF65DBC0),secondaryContainer=Color(0xFF204C47))else lightColorScheme(primary=Color(0xFF006B59),secondaryContainer=Color(0xFFB5EBDD))){
- Scaffold(bottomBar={NavigationBar{labels.forEachIndexed{i,label->NavigationBarItem(selected=tab==i,onClick={tab=i;dataOpen=false;toolsOpen=false;if(i!=4)choosingTarget=false},icon={NavGlyph(i)},label={Text(tr(label),fontSize=10.sp,maxLines=1,softWrap=false)})}}}){padding->
+ val warning=coastWarning(forecast,arabic)
+ LaunchedEffect(forecast.opening,warning){
+     notices.currentSnackbarData?.dismiss()
+     if(warning!=null && !coastOpen)notices.showSnackbar(warning,withDismissAction=true,duration=SnackbarDuration.Long)
+ }
+ if(coastOpen){
+     Dialog(onDismissRequest={coastOpen=false},properties=DialogProperties(usePlatformDefaultWidth=false)){
+         Surface(Modifier.fillMaxSize()){
+             Column(Modifier.safeDrawingPadding().padding(horizontal=16.dp)){
+                 CoastScreen(forecast,coast,units,navFix){coastOpen=false}
+             }
+         }
+     }
+ }
+ Scaffold(snackbarHost={SnackbarHost(notices)},bottomBar={NavigationBar{labels.forEachIndexed{i,label->NavigationBarItem(selected=tab==i,onClick={coastOpen=false;tab=i;dataOpen=false;toolsOpen=false;if(i!=4)choosingTarget=false},icon={NavGlyph(i)},label={Text(tr(label),fontSize=10.sp,maxLines=1,softWrap=false)})}}}){padding->
  Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp)){
  if (!(tab == 4 && target != null && choosingTarget)) {
  Text("Marine GPS",style=if(tab==4)MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,modifier=Modifier.padding(top=if(tab==4)4.dp else 12.dp))
@@ -93,11 +113,11 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  }
  when(tab){
  5->TrackScreen(request,distance,units)
- 0->MarineDashboard(s,units,format,request,settings)
+ 0->MarineDashboard(s,units,format,request,settings,forecast){coastOpen=true}
  1->SignalScreen(s,usedOnly,{usedOnly=it})
  2->SkyScreen(s,usedOnly,{usedOnly=it})
  4 -> when {
-     toolsOpen -> MarineTools(s, distance, { w ->
+     toolsOpen -> MarineTools(s, distance, {coastOpen=true}, { w ->
          wreckTarget = w
          targetId = null
          toolsOpen = false
@@ -128,6 +148,7 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
  item{CompactSetting("Language",listOf("system","ar","en"),language,{language=it;prefs.edit().putString("language",it).apply()})}
  item{CompactSetting("Speed units",listOf("kn","km/h","m/s"),units,{units=it;prefs.edit().putString("speed",it).apply()})}
  item{CompactSetting("Distance units",listOf("NM","km","mi"),distance,{distance=it;prefs.edit().putString("distance",it).apply()})}
+ item{CoastSetting(forecast.auto,coast::setAuto)}
  item{CompactSetting("Appearance",listOf("System","Light","Dark"),appearance,{appearance=it;prefs.edit().putString("appearance",it).apply()})}
  item{CompactSetting("Coordinate format",listOf("DD","DDM","DMS"),format,{format=it;prefs.edit().putString("coordinates",it).apply()})}
  item{Button(onClick=request){Text(tr("Location permission"))}}
@@ -142,13 +163,14 @@ private fun satColor(s:Int)=when(s){1->Color(0xFF42A5F5);3->Color(0xFFFF7043);5-
 }
 }
 }
-@Composable private fun MarineDashboard(s:GnssState,units:String,format:String,request:()->Unit,settings:()->Unit){
+@Composable private fun MarineDashboard(s:GnssState,units:String,format:String,request:()->Unit,settings:()->Unit,forecast:CoastState,openCoast:()->Unit){
  val loc=s.location
  val fix=currentFix(s)
  val fresh=fix!=null
  val speed=if(fresh&&loc!!.hasSpeed())number(loc.speed.toDouble()*when(units){"kn"->3600.0/1852;"km/h"->3.6;else->1.0})+" "+units else "—"
  LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=16.dp)){
  item{GpsReading(s,fix)}
+ item{CoastSummary(forecast,units,openCoast)}
  if(s.message.contains("permission"))item{Button(onClick=request){Text(tr("Grant precise location"))}}
  if(s.message.contains("Enable location"))item{Button(onClick=settings){Text(tr("Enable GPS"))}}
  item{Card(Modifier.fillMaxWidth()){Column(Modifier.padding(10.dp)){Text(tr("Speed over ground"));Text(speed,fontSize=34.sp);Text(tr("True course: ")+if(fresh&&loc!=null&&courseReason(loc.takeIf{it.hasSpeed()}?.speed?.toDouble(),loc.takeIf{it.hasBearing()}?.bearing?.toDouble(),loc.takeIf{it.hasBearingAccuracy()}?.bearingAccuracyDegrees?.toDouble())==null)number(loc.bearing.toDouble())+"°" else "—")}}}

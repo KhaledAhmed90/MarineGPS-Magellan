@@ -20,22 +20,24 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 class MainActivity:ComponentActivity(){
  private lateinit var model:GnssModel
+ private lateinit var coast:CoastModel
  private val notifications=registerForActivityResult(ActivityResultContracts.RequestPermission()){}
  private val permission=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))model.start()}
  override fun onCreate(savedInstanceState:Bundle?){
  super.onCreate(savedInstanceState)
  model=ViewModelProvider(this)[GnssModel::class.java]
+ coast=ViewModelProvider(this)[CoastModel::class.java]
  if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&!getPreferences(0).getBoolean("notificationAsked",false)){getPreferences(0).edit().putBoolean("notificationAsked",true).apply();notifications.launch(Manifest.permission.POST_NOTIFICATIONS)}
  setContent{
  val state by model.state.collectAsStateWithLifecycle()
  val dark=androidx.compose.foundation.isSystemInDarkTheme()
  MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFF65DBC0))else lightColorScheme(primary=Color(0xFF006B59))){
- MarineApp(state,{permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))},{startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))})
+ MarineApp(state,coast,{permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))},{startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))})
  }
  }
  }
- override fun onStart(){super.onStart();model.start()}
- override fun onStop(){model.stop();super.onStop()}
+ override fun onStart(){super.onStart();model.start();coast.open()}
+ override fun onStop(){coast.close();model.stop();super.onStop()}
 }
 private fun fmt(value:Double,digits:Int=1)=String.format(Locale.US,"%."+digits+"f",value)
 @Composable fun Dashboard(s:GnssState,request:()->Unit,settings:()->Unit){
