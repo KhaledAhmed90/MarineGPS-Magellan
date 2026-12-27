@@ -2,11 +2,13 @@
 
 Offline marine navigation for Android 8.0 and later. The Arabic and English interfaces cover GPS fixes, waypoints, routes, TrackBack, track recording, anchor monitoring, and fishing tools.
 
-## 1.1.0 coastal preview 3
+## 1.1.0 coastal preview 4
 
 Open **Sea & fishing** on the dashboard or in fishing tools. Select one of 15 fixed public points between Ahwar, Aden and Bab el-Mandeb. The nearest point is matched locally when a GPS fix is available. The preview installs separately from RC7 and has its own private data.
 
-Start with the daily chart. Tap a bar or a highlighted time to see a full hour in Aden time (AM/PM). Compare your nearby catches under similar pressure, check wind and current in knots and km/h, set a target depth for a trial jig weight, and review wave risk and water temperature. Arrows point in the direction of travel. **Models & tides** opens the technical details. Highlighted times describe relative fishing conditions. They cannot predict feeding or guarantee a safe trip.
+The three rows show fishing signals, boat conditions and their overlap. Tap an hour for details in Aden time (AM/PM). Check the travel allowance in **Trip options** and pause suggestions there if a local advisory applies. The display cannot guarantee fish or safe passage. **Models & tides** opens the technical details.
+
+**Catch log → Past trip** lets you select a date, time and area from home. Choose **Yesterday** for a quick date change. Species, depth, tackle and duration are optional. Mark approximate times to exclude them from comparisons. Only the chosen fishing area is used for a delayed trip. Under **Trip options**, **Learn from my log on this phone** is off by default and can be turned off without deleting records. No phone interaction at sea is required.
 
 The app refreshes when brought to the foreground with a validated connection. Change this under **Settings → Refresh marine forecasts on open**. Manual refresh is available on the forecast screen. An offline launch shows the last successful save in Aden time or a first-use message. GNSS, navigation, logs, the sun and moon remain available offline.
 

@@ -87,7 +87,9 @@ internal suspend fun updateCoast(
 
 internal class CoastModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("coast_settings", 0)
+    private val fishing = app.getSharedPreferences("marine_fishing",0)
     private val cache = CoastCache(File(app.filesDir, "coast-v1.json"))
+    private val archive = CoastArchive(app.filesDir)
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val current = MutableStateFlow(CoastState(
         site = prefs.getInt("site", 1).takeIf { it in coastSites.indices } ?: 1,
@@ -106,7 +108,9 @@ internal class CoastModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) { cache.load() }
+            val saved = withContext(Dispatchers.IO) {
+                cache.load()?.also { runCatching { archive.record(it) } }
+            }
             current.value = current.value.copy(snapshot = saved)
             loaded = true
             if (visible) refresh()
@@ -154,6 +158,19 @@ internal class CoastModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    private suspend fun updatePendingEntries(snapshot: CoastSnapshot) {
+        val before = fishing.getString("entries","[]") ?: return
+        if (!before.contains("\"conditions\"")) return
+        val result = withContext(Dispatchers.Default) {
+            runCatching {
+                val data = validateCatchEntries(org.json.JSONArray(before))
+                if (fillMissing(data,snapshot)) data.toString() else null
+            }.getOrNull()
+        }
+        if (result != null && before == fishing.getString("entries","[]"))
+            fishing.edit().putString("entries",result).apply()
+    }
+
     fun refresh(manual: Boolean = false) {
         online = connected()
         if (!loaded) return
@@ -169,7 +186,9 @@ internal class CoastModel(app: Application) : AndroidViewModel(app) {
         pending = viewModelScope.launch {
             try {
                 val saved = updateCoast(cache)
+                withContext(Dispatchers.IO) { runCatching { archive.record(saved) } }
                 current.value = current.value.copy(snapshot = saved, status = CoastStatus.READY)
+                updatePendingEntries(saved)
             } catch (e: Exception) {
                 ensureActive()
                 online = connected()

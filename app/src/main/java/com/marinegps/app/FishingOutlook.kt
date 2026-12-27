@@ -7,13 +7,15 @@ import io.github.cosinekitty.astronomy.Time
 import io.github.cosinekitty.astronomy.illumination
 import io.github.cosinekitty.astronomy.moonPhase
 import io.github.cosinekitty.astronomy.searchRiseSet
+import io.github.cosinekitty.astronomy.searchHourAngle
 import org.json.JSONArray
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
 internal data class CoastSky(
     val sunrise: Long?, val sunset: Long?, val moonrise: Long?, val moonset: Long?,
-    val phaseIndex: Int, val illuminated: Int
+    val phaseIndex: Int, val illuminated: Int,
+    val events: List<MoonWindow> = emptyList()
 )
 
 internal fun coastSky(site: CoastSite, day: LocalDate): CoastSky {
@@ -24,11 +26,30 @@ internal fun coastSky(site: CoastSite, day: LocalDate): CoastSky {
     fun event(body: Body, direction: Direction) =
         searchRiseSet(body, observer, direction, midnight, 1.0)?.toMillisecondsSince1970()
             ?.div(1000)?.takeIf { it in start until start + 86400 }
+    // Search across midnight instead of assuming every civil date has all four events.
+    val windows = MoonKind.entries.flatMap { kind ->
+        val result = mutableListOf<MoonWindow>()
+        var from = start - 3600
+        while (from < start + 90000) {
+            val t = Time.fromMillisecondsSince1970(from * 1000)
+            val center = when (kind) {
+                MoonKind.UPPER, MoonKind.LOWER ->
+                    searchHourAngle(Body.Moon, observer, if (kind == MoonKind.UPPER) 0.0 else 12.0, t).time
+                MoonKind.RISE, MoonKind.SET -> searchRiseSet(Body.Moon, observer,
+                    if (kind == MoonKind.RISE) Direction.Rise else Direction.Set, t, 1.2)
+            }?.toMillisecondsSince1970()?.div(1000) ?: break
+            if (center < from || center >= start + 90000) break
+            val window = MoonWindow(kind, center)
+            if (window.end > start && window.start < start + 86400) result.add(window)
+            from = center + 60
+        }
+        result
+    }.sortedBy { it.center }
     return CoastSky(
         event(Body.Sun, Direction.Rise), event(Body.Sun, Direction.Set),
         event(Body.Moon, Direction.Rise), event(Body.Moon, Direction.Set),
         (moonPhase(noon) / 45).roundToInt() % 8,
-        (illumination(Body.Moon, noon).phaseFraction * 100).roundToInt()
+        (illumination(Body.Moon, noon).phaseFraction * 100).roundToInt(), windows
     )
 }
 
@@ -47,6 +68,8 @@ internal fun catchHistory(records: JSONArray, site: CoastSite, hour: Int, band: 
     var minutes = 0L
     for (i in 0 until records.length()) {
         val record = records.optJSONObject(i) ?: continue
+        if (record.optBoolean("approximate") || (record.has("conditions") && record.optInt("effortMin")>120)) continue
+        if (record.optBoolean("areaOnly") && record.optJSONObject("conditions")?.optInt("site") != coastSites.indexOf(site)) continue
         val effort = record.optInt("effortMin")
         val lat = record.optDouble("lat")
         val lon = record.optDouble("lon")

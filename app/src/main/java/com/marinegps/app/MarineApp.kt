@@ -29,6 +29,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 internal val LocalCoastSnapshot=compositionLocalOf<CoastSnapshot?>{null}
+internal val LocalFishingSite=compositionLocalOf { 1 }
 
 private fun groups(s:GnssState)=s.satellites.groupBy{it.system to it.id}.values.toList()
 private fun band(s:Satellite):String {
@@ -139,7 +140,7 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  var appearance by remember{mutableStateOf(prefs.getString("appearance","System")?:"System")}
  var format by remember{mutableStateOf(prefs.getString("coordinates","DD")?:"DD")}
  val dark=when(appearance){"Dark"->true;"Light"->false;else->isSystemInDarkTheme()}
- CompositionLocalProvider(LocalCoastSnapshot provides forecast.snapshot, LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
+ CompositionLocalProvider(LocalCoastSnapshot provides forecast.snapshot, LocalFishingSite provides forecast.site, LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
  MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xFF65DBC0),secondaryContainer=Color(0xFF204C47))else lightColorScheme(primary=Color(0xFF006B59),secondaryContainer=Color(0xFFB5EBDD))){
  val warning=coastWarning(forecast,arabic)
  LaunchedEffect(forecast.opening,warning){
@@ -157,7 +158,10 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
      Dialog(onDismissRequest=::closeForecast,properties=DialogProperties(usePlatformDefaultWidth=false)){
          Surface(Modifier.fillMaxSize()){
              Column(Modifier.safeDrawingPadding().padding(horizontal=16.dp)){
-                 CoastScreen(forecast,coast,units,navFix,::closeForecast)
+                 CoastScreen(forecast,coast,units,navFix,::closeForecast) {
+                     closeForecast()
+                     if (history.current != AppPage.FISHING) open(AppPage.FISHING)
+                 }
              }
          }
      }

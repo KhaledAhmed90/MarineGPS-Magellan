@@ -37,8 +37,10 @@ internal fun CoastHour.boatRisk(channel: Boolean = false, stale: Boolean = false
     val wind = strongerWind ?: 0.0
     val gust = gustKn ?: 0.0
     return when {
-        sea >= 2 || wind >= 20 || gust >= 25 || (sea > 1 && wind >= 15) -> BoatRisk.HIGH
-        sea >= 1 || wind >= 15 || gust >= 15 -> BoatRisk.CAUTION
+        sea >= 2 || wind >= 20 || gust >= 25 || (sea > 1 && wind >= 15) ||
+            (visibilityM != null && visibilityM < 1000) -> BoatRisk.HIGH
+        sea >= 1 || wind >= 15 || gust >= 15 || (currentKmh ?: 0.0) >= 2 * 1.852 ||
+            (sea >= .7 && periodS != null && periodS > 0 && periodS <= 4) -> BoatRisk.CAUTION
         channel || waveM == null || wamM == null || windKn == null || gfsKn == null ||
             gustKn == null || periodS == null || periodS <= 0 || currentKmh == null -> BoatRisk.UNKNOWN
         else -> BoatRisk.LOWER

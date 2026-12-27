@@ -216,7 +216,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
 }
 
 @Composable internal fun CoastScreen(
-    state: CoastState, model: CoastModel, units: String, fix: Location?, back: () -> Unit
+    state: CoastState, model: CoastModel, units: String, fix: Location?, back: () -> Unit, log: () -> Unit
 ) {
     val ar = LocalArabic.current
     fun label(a: String, e: String) = if (ar) a else e
@@ -235,10 +235,46 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
         value = null
         value = withContext(Dispatchers.Default) { runCatching { coastSky(site, day) }.getOrNull() }
     } }
+    val context = LocalContext.current
+    val settings = remember { context.getSharedPreferences("coast_settings",0) }
+    var learning by remember { mutableStateOf(settings.getBoolean("learnTrips",false)) }
+    var buffer by remember { mutableIntStateOf(settings.getInt("travelMin",0)) }
+    var warningLocal by remember { mutableStateOf(settings.getBoolean("localWarning",false)) }
     val channel = state.site == 14
     val stale = state.snapshot?.let { now - it.updated >= 21600L } == true
     fun choose(epoch: Long) {
         chosenHour = if (epoch == hours.firstOrNull()?.epoch) 0L else epoch
+    }
+    val historical by key(state.site,state.snapshot?.updated) {
+        produceState<CoastHistory>(emptyMap()) {
+            value=withContext(Dispatchers.IO) { CoastArchive(context.filesDir).history(state.site,state.snapshot) }
+        }
+    }
+    val groups by key(site,learning) {
+        produceState<Map<FishProfile,List<CatchSample>>>(emptyMap()) {
+            if (learning) value=withContext(Dispatchers.Default) {
+                val raw=context.getSharedPreferences("marine_fishing",0).getString("entries","[]")
+                runCatching { learningGroups(JSONArray(raw),state.site,now) }.getOrDefault(emptyMap())
+            }
+        }
+    }
+    val profiles = remember(groups) { groups.keys.sortedByDescending { groups[it]?.size } }
+    var profileIndex by remember(site,groups) { mutableIntStateOf(0) }
+    val samples=groups[profiles.getOrNull(profileIndex)].orEmpty()
+    val pattern by key(samples) {
+        produceState<LocalPattern?>(null) {
+            if (learning) value=withContext(Dispatchers.Default) { LocalPattern.train(samples.takeLast(360)) }
+        }
+    }
+    val report = remember(series,sky,now,day,channel,stale) {
+        if (hour==null) null else fishingReport(hours,day,sky,now,channel,stale)
+    }
+    val plan by key(day,site,sky,report,historical,pattern,buffer,warningLocal,stale) {
+        produceState<TripPlan?>(null,now) {
+            value=withContext(Dispatchers.Default) {
+                tripPlan(day,sky,now,report,historical,pattern,buffer,channel || warningLocal || stale,state.site)
+            }
+        }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = back) { Text(tr("Back")) }
@@ -275,12 +311,31 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
                     }
                     if (selected != 0) TextButton({ chosenHour=0L }){Text(label("الآن","Now"))}
                 }
-                val report = remember(series, sky, now, day, channel, stale) {
-                    fishingReport(hours,day,sky,now,channel,stale)
-                }
-                FishingDayCard(report,hour,now,channel,stale,hours.getOrNull(selected-1)?.epoch,
-                    hours.getOrNull(selected+1)?.epoch,::choose)
             }
+        } else {
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    (0..3).forEach { d ->
+                        FilterChip(dayOffset==d,{dayOffset=d},label={
+                            Text(dayCaption(now.adenDate().plusDays(d.toLong()),now.adenDate(),ar))
+                        })
+                    }
+                }
+            }
+        }
+        item {
+            val chart=plan
+            if (chart==null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else FishingDayCard(chart,day,now,hour,channel,stale,warningLocal,buffer,
+                hours.getOrNull(selected-1)?.epoch,hours.getOrNull(selected+1)?.epoch,::choose)
+        }
+        item {
+            PlanOptions(learning,{learning=it;settings.edit().putBoolean("learnTrips",it).apply()},
+                buffer,{buffer=it;settings.edit().putInt("travelMin",it).apply()},
+                warningLocal,{warningLocal=it; settings.edit().putBoolean("localWarning",it).apply()},profiles,profileIndex,{profileIndex=it},
+                samples.map { it.epoch.adenDate() }.distinct().size,pattern!=null,log)
+        }
+        if (hour != null && series != null) {
             item {
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     SeaSymbol(SeaIcon.CLOCK)
@@ -288,11 +343,14 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
                         style=MaterialTheme.typography.titleMedium)
                 }
             }
-            item { PressurePanel(site,hour,series) }
+            item {
+                val env = remember(historical,hour) { environment(historical,hour.epoch,now) }
+                PressurePanel(site,hour,series,learning,env)
+            }
             item { WindPanel(hour) }
             item { CurrentPanel(hour,state.site) }
             item { BoatPanel(hour,channel,stale) }
-            item { WaterPanel(hour) }
+            item { WaterPanel(hour,environment(historical,hour.epoch,now)) }
             item {
                 OutlinedButton({advanced = !advanced},Modifier.fillMaxWidth()) {
                     SeaSymbol(SeaIcon.DETAILS)
@@ -335,12 +393,12 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             } }
             item { SeaLevel(hour, series.turns(day), units, state.site) }
             item { CoastPanel(label("كيف نقرأ التقرير؟","How to read the report"),SeaIcon.DETAILS) {
-                Text(label("نقارن فترات نهارية من ساعتين بين الشروق والغروب. نأخذ أقوى رياح وأعلى موج وأسرع تيار في كل فترة، ونستبعد الخطر المرتفع. نعرض حتى فترتين من الفئة الأقل خطورة المتاحة.",
-                    "We compare two-hour windows between sunrise and sunset by their strongest wind, highest waves and fastest current. We exclude high risk and show up to two windows in the lowest available risk category."))
-                Text(label("المدّ والجزر وحركة القمر وتغيّر الضغط معروضة للمقارنة فقط. لا تدخل في ترتيب الفترات، ولا تتنبأ الألوان بشهية السمك.",
-                    "Tides, moon events and pressure changes are shown separately. They do not affect the ranking. The colors cannot predict fish feeding."))
-                Text(label("نفترض قاربًا صغيرًا مكشوفًا. من متر للموج أو 15 عقدة للرياح أو الهبّات يبدأ الحذر. قد تزيد الخطورة مع قصر الفترة أو التيارات أو ضعف الرؤية.",
-                    "For a small open boat, caution begins at 1 m waves or 15 kn wind or gusts. Short periods, currents and poor visibility can add risk."))
+                Text(label("الصف الأول يوضح توافق الشمس والقمر. الفترات الرئيسية ساعة قبل العبور وبعده، والثانوية نصف ساعة قبل طلوع القمر أو غروبه وبعده. تزداد الإشارة عند تزامنها مع الشروق أو الغروب.",
+                    "Major windows extend one hour either side of a transit. Minor windows span half an hour either side of moonrise or moonset. Sunrise and sunset overlap increases the signal."))
+                Text(label("نستبعد الخطر ونقص البيانات والليل من ترشيح القارب. داخل الفئة نفسها نرجّح الإشارة ثم هدوء البحر. يتعلم التخصيص اختياريًا من مصيدك في ظروف مشابهة للمد والتيار والقمر والضغط والحرارة. الألوان لا تمثل احتمالًا.",
+                    "Boat suggestions exclude danger, gaps and night. Within a risk class, signal and calmer water guide the ranking. Optional learning compares catches by tide, current, moon, pressure and temperature. Colors are not probabilities."))
+                Text(label("تقدير تجريبي لقارب صغير مكشوف. الحذر من موج متر أو رياح أو هبّات 15 عقدة أو تيار عقدتين أو موج متقارب. نستبعد الرؤية دون كيلومتر. لا نجلب التحذيرات الرسمية تلقائيًا.",
+                    "Trial screen for a small boat. Caution at 1 m waves, 15 kn wind or gusts, 2 kn currents or close waves. Visibility below 1 km is excluded. Check official warnings separately."))
                 Text(label("الضغط المتوسط في هذا العرض من 1010 إلى 1016 هكتوباسكال. التصنيف تقريبي، وليس مقياسًا لشهية السمك.",
                     "The display uses 1010–1016 hPa as a middle band, not a feeding threshold."))
                 SourceLink(label("إرشادات الطقس للقوارب","Boating weather guidance"),"https://www.marinesafety.sa.gov.au/your-safety-and-operations/weather")
@@ -351,17 +409,10 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             item {
                 Text(label("تعمل الملاحة وحساب الشمس والقمر دون اتصال. حدّث عبر الإنترنت لاستلام التوقعات.",
                     "Navigation, sun and moon work offline. Connect to download forecasts."))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (0..3).forEach { d ->
-                        FilterChip(dayOffset == d, { dayOffset = d }, label = {
-                            Text(ltrValue(now.adenDate().plusDays(d.toLong()).toString()))
-                        })
-                    }
-                }
             }
         }
         item { SkyPanel(day, sky) }
-        item { FishingPanel(site, hour, now) }
+        if (learning) item { FishingPanel(site, hour, now) }
         item { CoastSetting(state.auto, model::setAuto) }
         item {
             Text(label("توقعات إرشادية فقط. لا تعتمد عليها وحدها لاتخاذ قرار الإبحار.",
@@ -427,6 +478,12 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             }
             CoastReading(l("طلوع القمر", "Moonrise"), event(sky.moonrise))
             CoastReading(l("غروب القمر", "Moonset"), event(sky.moonset))
+            sky.events.forEach { window ->
+                val time=window.start.clock()+" – "+window.end.clock()
+                CoastReading(window.label(ar)+(if(window.solar(sky)) " ☀" else ""),ltrValue(time))
+            }
+            Text(l("☀ تزامن مع شروق الشمس أو غروبها. قد تمتد الفترة عبر منتصف الليل.",
+                "☀ Overlap with sunrise or sunset. A period can cross midnight."),style=MaterialTheme.typography.bodySmall)
             Text(l("الطور والإضاءة عند الظهر. الأفق الفعلي قد يختلف.", "Phase and light at noon. Actual horizon may differ."),
                 style = MaterialTheme.typography.bodySmall)
         } else Text("—")

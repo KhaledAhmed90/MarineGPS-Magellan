@@ -96,15 +96,15 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
         style=MaterialTheme.typography.bodySmall)
 }
 
-@Composable internal fun PressurePanel(site: CoastSite, hour: CoastHour, series: CoastSeries) {
+@Composable internal fun PressurePanel(site: CoastSite, hour: CoastHour, series: CoastSeries,learning:Boolean,env:Environment) {
     val ar=LocalArabic.current
     fun l(a:String,e:String)=if(ar)a else e
     val prefs=LocalContext.current.getSharedPreferences("marine_fishing",0)
     val pressure=hour.pressure
     val band=pressure?.let(::pressureBand)
-    val history by key(site) {
+    val history by key(site,learning) {
         produceState<Map<PressureBand,CatchHistory>>(emptyMap(), site) {
-            value=withContext(Dispatchers.Default) {
+            if (learning) value=withContext(Dispatchers.Default) {
                 runCatching { pressureHistory(JSONArray(prefs.getString("entries","[]")),site) }.getOrDefault(emptyMap())
             }
         }
@@ -126,7 +126,16 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
                     ltrValue((if (delta>0) "+" else "")+fmtPoint(delta,1)+" hPa"))
             }
         }
-        if (history.values.any { it.minutes > 0 }) {
+        env.pressure6?.let {
+            Text(l("خلال 6 ساعات  ","Over 6 hours  ")+signedChange(it," hPa"),style=MaterialTheme.typography.bodySmall)
+        }
+        env.unusual3?.let {
+            Text(l("فرق التغيّر عن المعتاد في 3 ساعات  ","3 h change vs usual  ")+signedChange(it," hPa"),
+                style=MaterialTheme.typography.bodySmall)
+        }
+        if (!learning) {
+            Text(l("الضغط وحده لا يحدد شهية السمك.","Pressure alone cannot predict feeding."))
+        } else if (history.values.any { it.minutes > 0 }) {
             PressureComparison(history,band)
         } else {
             Text(l("الضغط وحده لا يحدّد شهية السمك. سجّل مدة الصيد مع الموقع لمقارنة مصيدك عند ضغط مشابه.",
@@ -209,11 +218,14 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
         },risk.tint()) {
         DirectionLine(hour.waveFrom,true)
         val cause=when {
+            (hour.visibilityM ?: 1000.0)<1000 -> l("رؤية أقل من كيلومتر","Visibility below 1 km")
             (hour.rougherWave ?: 0.0)>=2 -> l("موج عالٍ","High waves")
             (hour.strongerWind ?: 0.0)>=20 || (hour.gustKn ?: 0.0)>=25 -> l("رياح أو هبّات قوية","Strong winds or gusts")
             risk==BoatRisk.HIGH -> l("رياح قوية مع موج يتجاوز مترًا","Strong wind with waves over 1 m")
             (hour.rougherWave ?: 0.0)>=1 -> l("الموج متر أو أكثر","Waves at least 1 m")
             (hour.gustKn ?: 0.0)>=15 || (hour.strongerWind ?: 0.0)>=15 -> l("رياح أو هبّات ملحوظة","Elevated winds or gusts")
+            (hour.currentKmh ?: 0.0)>=2*1.852 -> l("تيار سطحي قوي","Strong surface current")
+            risk==BoatRisk.CAUTION -> l("موج متقارب","Short wave period")
             else -> ""
         }
         Text(when(risk){
@@ -230,8 +242,24 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
     }
 }
 
-@Composable internal fun WaterPanel(hour: CoastHour) {
+private fun signedChange(n:Double, unit:String) = ltrValue((if (n>0) "+" else "")+fmtPoint(n,1)+unit)
+
+@Composable internal fun WaterPanel(hour: CoastHour,env: Environment) {
     val ar=LocalArabic.current
     ReadingBlock(if(ar)"حرارة سطح البحر" else "Sea surface temperature",SeaIcon.TEMP,
-        hour.tempC?.let { ltrValue(fmtPoint(it,1)+" °C") } ?: "—") {}
+        hour.tempC?.let { ltrValue(fmtPoint(it,1)+" °C") } ?: "—") {
+        env.tempChange?.let { Text((if(ar)"التغيّر خلال يوم  " else "24 h change  ")+signedChange(it," °C")) }
+        env.tempAnomaly?.let { Text((if(ar)"الفرق عن المعتاد  " else "Compared to usual  ")+signedChange(it," °C")) }
+        env.tideRate?.let {
+            val moving=when {
+                abs(it)<.025 -> if(ar)"قرب استقرار المنسوب" else "Nearly level"
+                it>0 -> if(ar)"المنسوب يرتفع" else "Rising water"
+                else -> if(ar)"المنسوب ينخفض" else "Falling water"
+            }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                BearingArrow(if(abs(it)<.025)90.0 else if(it>0)0.0 else 180.0,MaterialTheme.colorScheme.primary)
+                Text(moving+" · "+signedChange(it*100,if(ar)" cm/h" else " cm/h"))
+            }
+        }
+    }
 }

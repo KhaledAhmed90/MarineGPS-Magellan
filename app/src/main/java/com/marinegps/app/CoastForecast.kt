@@ -133,7 +133,8 @@ internal data class CoastPayload(val wind: String, val sea: String) {
             km = targetMetrics(site.lat, site.lon, lat, lon).meters / 1000
             require(km <= 30 && units.getString("time") == "unixtime")
             val t = hourly.getJSONArray("time")
-            require(t.length() == 76)
+            // Version 3 snapshots included only three past hours.
+            require(t.length() == 76 || t.length() == 121)
             times = List(t.length()) { t.getLong(it) }
             require(times.first() > 0 && times.first() % 3600L == 0L &&
                 times.zipWithNext().all { (a,b) -> b - a == 3600L })
@@ -156,7 +157,7 @@ internal data class CoastPayload(val wind: String, val sea: String) {
 internal object CoastRequests {
     private val query = "latitude=" + coastSites.joinToString(",") { it.lat.toString() } +
         "&longitude=" + coastSites.joinToString(",") { it.lon.toString() } +
-        "&timeformat=unixtime&cell_selection=sea&forecast_hours=73&past_hours=3"
+        "&timeformat=unixtime&cell_selection=sea&forecast_hours=73&past_hours=48"
     val wind = "https://api.open-meteo.com/v1/forecast?" + query +
         "&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,visibility,precipitation_probability" +
         "&models=ecmwf_ifs,gfs_global&wind_speed_unit=kn"
