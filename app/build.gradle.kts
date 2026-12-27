@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id(
 android {
  namespace = "com.marinegps.app"
  compileSdk = 35
- defaultConfig { applicationId = "com.marinegps.app"; minSdk = 26; targetSdk = 35; versionCode = 27; versionName = "1.0.0-RC7" }
+ defaultConfig { applicationId = "com.marinegps.app"; minSdk = 26; targetSdk = 35; versionCode = 28; versionName = "1.1.0-dev" }
  signingConfigs {
   getByName("debug") {
    storeFile = file(System.getenv("MARINE_KEYSTORE_PATH") ?: "${System.getProperty("user.home")}/.android/debug.keystore")
@@ -11,13 +11,21 @@ android {
    keyPassword = "android"
   }
  }
- buildTypes { getByName("debug") { signingConfig = signingConfigs.getByName("debug") }; getByName("release") { signingConfig = signingConfigs.getByName("debug"); isDebuggable = false; isMinifyEnabled = false } }
+ buildTypes {
+  getByName("debug") {
+   applicationIdSuffix = ".preview"
+   versionNameSuffix = "-preview"
+   signingConfig = signingConfigs.getByName("debug")
+  }
+  getByName("release") { signingConfig = signingConfigs.getByName("debug"); isDebuggable = false; isMinifyEnabled = false }
+ }
  dependenciesInfo { includeInApk = false }
  buildFeatures { compose = true; buildConfig = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
 kotlin { jvmToolchain(17) }
 dependencies {
+ implementation("io.github.cosinekitty:astronomy:2.1.19")
  testImplementation("org.json:json:20240303")
  implementation("com.google.zxing:core:3.5.3")
  implementation("androidx.core:core:1.15.0")

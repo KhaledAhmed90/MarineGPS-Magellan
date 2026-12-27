@@ -6,7 +6,9 @@ The build workflow assembles and tests the release, then runs a clean second bui
 - Require identical SHA-256 values and a final `MATCH` in `reproducibility.txt`. The two APKs are also compared byte for byte.
 - Require an empty `apk-diff.txt` and inspect the ZIP order and signing block hashes in `apk-metadata-diff.txt`.
 - Check successful v2 signature verification, a single signer, and certificate SHA-256 `8280d01969ce8128fdb5940eea83010ec69385e9fdb6dc6ecfdeed07974106c9`.
-- Check the expected application ID, release version, icon and non-debuggable manifest, no INTERNET permission, and zero failures, errors or skipped tests in all release XML reports.
+- Check the expected application ID, release version, icon and non-debuggable manifest, INTERNET and ACCESS_NETWORK_STATE for optional forecasts, cleartext disabled and zero failures, errors or skipped tests in all release XML reports.
+
+Feature branches run unit tests and build an isolated debug preview (`com.marinegps.app.preview`) with a disposable debug signature. This keeps the installed release and its local navigation data intact. The production signing and reproducibility checks remain on the release build path.
 
 ## Evidence
 
