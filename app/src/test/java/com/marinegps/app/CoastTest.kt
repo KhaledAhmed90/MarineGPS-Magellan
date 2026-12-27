@@ -69,9 +69,10 @@ class CoastTest {
         assertNull(coastWarning(state.copy(status = CoastStatus.READY), false))
         val saved = state.copy(snapshot = good().parse(now))
         assertTrue(coastWarning(saved, true)!!.contains("أنت غير متصل"))
-        assertTrue(coastWarning(saved, true)!!.contains("2026-12-24 11:17 PM"))
+        assertTrue(coastWarning(saved, true)!!.endsWith(ltrValue("11:17 PM")+"\n"+ltrValue("2026-12-24")))
         val fail = coastWarning(saved.copy(status = CoastStatus.FAILED), false)!!
-        assertTrue(fail.contains("failed") && !fail.contains("offline") && fail.contains("11:17 PM"))
+        assertTrue(fail.contains("failed") && !fail.contains("offline"))
+        assertTrue(fail.endsWith(ltrValue("11:17 PM")+"\n"+ltrValue("2026-12-24")))
     }
 
     @Test fun emptyOrDamagedCacheNeverBlocksStartup() {

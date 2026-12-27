@@ -2,7 +2,9 @@
 
 Offline marine navigation for Android 8.0 and later. The Arabic and English interfaces cover GPS fixes, waypoints, routes, TrackBack, track recording, anchor monitoring, and fishing tools.
 
-## 1.1.0 coastal preview 5
+## 1.1.0 coastal preview 6
+
+**Sea & fishing** places the selected Aden hour and date above the report. On tall screens the time stays visible while scrolling. Chart taps and the previous and next buttons change the same hour. Hours outside the available forecast show astronomy only. **Sun & moon** adds the offline Umm al-Qura Hijri date under the selected Gregorian date. Local moon sightings may differ.
 
 The light appearance uses muted blue-gray backgrounds, lighter reading cards and dark system icons. Choose **Settings → Appearance → Light** to try it independently of your phone theme. **System** follows Android's day and night setting.
 

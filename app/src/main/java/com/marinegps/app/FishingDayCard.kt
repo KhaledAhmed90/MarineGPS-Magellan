@@ -2,13 +2,10 @@ package com.marinegps.app
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -21,6 +18,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -140,29 +138,50 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     }
 }
 
+@Composable internal fun ReportClock(time: ReportTime, choose: (Long) -> Unit) {
+    val ar = LocalArabic.current
+    val colors = MaterialTheme.colorScheme
+    val label = if (time.readingIndex < 0) {
+        if (ar) "الفلك فقط • بتوقيت عدن" else "Sky only • Aden time"
+    } else if (ar) "ساعة التوقع بتوقيت عدن" else "Forecast • Aden time"
+    Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { time.previous?.let(choose) }, enabled = time.previous != null,
+                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                Text(if (ar) "السابقة" else "Prev")
+            }
+            Column(Modifier.weight(2.3f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(ltrValue(time.epoch.clock()), style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(ltrValue(time.day.toString()), style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(label, style = MaterialTheme.typography.labelMedium,
+                    color = colors.primary, textAlign = TextAlign.Center)
+            }
+            TextButton(onClick = { time.next?.let(choose) }, enabled = time.next != null,
+                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                Text(if (ar) "التالية" else "Next")
+            }
+        }
+    }
+}
+
 @Composable internal fun FishingDayCard(
-    chart:TripPlan, day:LocalDate, now:Long, hour:CoastHour?, channel:Boolean, stale:Boolean,
-    warning:Boolean, buffer:Int, previous:Long?, next:Long?, choose:(Long)->Unit
+    chart:TripPlan, time:ReportTime, now:Long, channel:Boolean, stale:Boolean,
+    warning:Boolean, buffer:Int, choose:(Long)->Unit
 ) {
     val ar=LocalArabic.current
     fun l(a:String,b:String)=if(ar)a else b
     val color=MaterialTheme.colorScheme.primary
-    var inspect by rememberSaveable(day.toString(),hour?.epoch){mutableIntStateOf(-1)}
-    val cursor=if(inspect>=0) inspect else hour?.epoch?.localHour() ?: now.localHour()
+    val cursor=time.epoch.localHour()
     val selected=chart.slots[cursor]
-    fun tap(t: Long) {
-        val index=t.localHour()
-        if (chart.slots[index].sea!=null) {
-            inspect=-1
-            choose(t)
-        } else inspect=index
-    }
     val best=chart.choices.firstOrNull()
     val caption=when {
         warning -> l("تحذير محلي • الترشيح موقوف","Local warning • suggestions paused")
         channel -> l("داخل القناة • لا ترشيح للقارب","Channel • no boat suggestions")
         stale -> l("بيانات قديمة • حدّث لتقييم القارب","Older forecast • refresh for boat ratings")
-        hour==null -> l("الفلك فقط • لا توقعات محفوظة لهذه الساعة","Astronomy only • no forecast for this hour")
+        selected.sea==null -> l("لا توقعات بحرية محفوظة لهذه الساعة","No marine forecast for this hour")
         best?.risk==BoatRisk.LOWER -> l("فترات مرشحة للقارب","Candidate boat windows")
         best!=null -> l("حذر • لا توجد ذروة أهدأ","Caution • no calmer peak")
         chart.calmer!=null -> l("لا توافق قمري • فترة أهدأ متاحة","No lunar match • calmer time available")
@@ -175,12 +194,23 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),
         colors=CardDefaults.cardColors(containerColor=reportColor)) {
         Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-            Text(l("تقرير الصيد • ","Fishing • ")+dayCaption(day,now.adenDate(),ar),color=color,
+            selected.moon?.let {
+                Text(it.label(ar)+" · "+ltrValue(it.start.clock()+" – "+it.end.clock()),
+                    style=MaterialTheme.typography.labelMedium)
+            }
+            selected.personal?.let {
+                Text(l("مقارنة بمعدلك في سجلك  ","Relative to your catch rate  ")+ltrValue(fmtPoint(it,1)+"×"))
+            }
+            selected.sea?.let { slot ->
+                Text(slot.risk.title(ar),style=MaterialTheme.typography.labelMedium,color=slot.risk.tint())
+            }
+            if (selected.moon!=null || selected.sea!=null) HorizontalDivider()
+            Text(l("تقرير الصيد • ","Fishing • ")+dayCaption(time.day,now.adenDate(),ar),color=color,
                 style=MaterialTheme.typography.labelLarge)
             Text(caption,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
             chart.choices.forEach { c ->
                 val tint=c.risk.tint()
-                Surface(onClick={ tap(c.start.floorHour()) },color=tint.copy(alpha=.12f),
+                Surface(onClick={ choose(c.start.floorHour()) },color=tint.copy(alpha=.12f),
                     shape=RoundedCornerShape(12.dp), modifier=Modifier.fillMaxWidth()) {
                     Row(Modifier.heightIn(min=46.dp).padding(horizontal=9.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -192,12 +222,12 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
                 }
             }
             chart.calmer?.let { window ->
-                TextButton(onClick={tap(window.start)}) {
+                TextButton(onClick={choose(window.start)}) {
                     Text(l("أهدأ ساعتين  ","Calmer pair  ")+ltrValue(window.start.clock()+" – "+(window.start+7200).clock()))
                 }
             }
             HorizontalDivider()
-            for (i in 0..2) WeatherStrip(chart,i,cursor,::tap)
+            for (i in 0..2) WeatherStrip(chart,i,cursor,choose)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
                 Row(Modifier.fillMaxWidth()){
                     listOf("12 AM","6 AM","12 PM","6 PM").forEach {
@@ -208,31 +238,6 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
             Text(l("الأعلى أقوى أو أهدأ • البرتقالي حذر • الأحمر خطر • الرمادي بلا ترشيح",
                 "Taller = stronger or calmer • amber caution • red danger • gray unrated"),
                 style=MaterialTheme.typography.bodySmall)
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                horizontalArrangement=Arrangement.SpaceBetween){
-                TextButton({if(cursor>0)tap(selected.epoch-3600) else previous?.let(choose)},
-                    enabled=cursor>0 || previous!=null){Text(l("السابقة","Prev"))}
-                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
-                    Text(ltrValue(selected.epoch.clock()),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                    Text(if(selected.sea==null)l("الفلك فقط","Sky only") else l("بتوقيت عدن","Aden time"),
-                        style=MaterialTheme.typography.labelSmall)
-                }
-                TextButton({if(cursor<23)tap(selected.epoch+3600) else next?.let(choose)},
-                    enabled=cursor<23 || next!=null){Text(l("التالية","Next"))}
-            }
-            if (inspect>=0 && hour!=null) TextButton({inspect=-1}) {
-                Text(l("العودة إلى ساعة القراءات أدناه","Return to the forecast hour below"))
-            }
-            selected.moon?.let {
-                Text(it.label(ar)+" · "+ltrValue(it.start.clock()+" – "+it.end.clock()),
-                    style=MaterialTheme.typography.labelMedium)
-            }
-            selected.personal?.let {
-                Text(l("مقارنة بمعدلك في سجلك  ","Relative to your catch rate  ")+ltrValue(fmtPoint(it,1)+"×"))
-            }
-            selected.sea?.let { slot ->
-                Text(slot.risk.title(ar),style=MaterialTheme.typography.labelMedium,color=slot.risk.tint())
-            }
             if (buffer>0) Text(l("يشمل الفحص $buffer دقيقة لكل اتجاه","Includes $buffer min each way"),
                 style=MaterialTheme.typography.bodySmall)
             Text(l("إشارات تقديرية لا تضمن المصيد أو السلامة. تحقّق من التحذيرات المحلية.",

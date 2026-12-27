@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.LayoutDirection
@@ -30,7 +31,7 @@ import org.json.JSONArray
 private fun lastUpdate(state: CoastState, ar: Boolean): String {
     val updated = state.snapshot?.updated
         ?: return if (ar) "لا يوجد تحديث محفوظ حتى الآن" else "No forecast saved yet"
-    return (if (ar) "آخر تحديث بتوقيت عدن " else "Last updated in Aden time ") + ltrValue(updated.stamp())
+    return (if (ar) "آخر تحديث بتوقيت عدن " else "Last updated in Aden time ") + updated.adenLines()
 }
 
 internal fun coastWarning(state: CoastState, ar: Boolean): String? {
@@ -79,7 +80,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             Text(if (ar) "الوقت خارج فترة التوقعات المحفوظة" else "Outside saved forecast period",
                 color = MaterialTheme.colorScheme.error)
         else if (now - saved.updated >= 6 * 3600)
-            Text((if (ar) "بيانات قديمة • تنتهي في " else "Older forecast • ends ") + ltrValue(end.stamp()),
+            Text((if (ar) "بيانات قديمة • تنتهي في " else "Older forecast • ends ") + end.adenLines(),
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -226,14 +227,14 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     val now = coastNow()
     val site = coastSites[state.site]
     val series = state.snapshot?.takeIf { now >= it.updated - 60 }?.sites?.get(state.site)
-    val hours = series?.remaining(now).orEmpty()
+    val hours = remember(series, now) { series?.remaining(now).orEmpty() }
     var chosenHour by rememberSaveable { mutableLongStateOf(0L) }
-    var dayOffset by rememberSaveable { mutableIntStateOf(0) }
-    val selected = hours.indexOfFirst { it.epoch == chosenHour }.coerceAtLeast(0)
+    val time = remember(now, chosenHour, hours) { reportTime(now, chosenHour, hours) }
+    val selected = time.readingIndex
     val list = rememberLazyListState()
     var advanced by rememberSaveable { mutableStateOf(false) }
     val hour = hours.getOrNull(selected)
-    val day = hour?.epoch?.adenDate() ?: now.adenDate().plusDays(dayOffset.toLong())
+    val day = time.day
     val sky by key(day, site) { produceState<CoastSky?>(null, day, site) {
         value = null
         value = withContext(Dispatchers.Default) { runCatching { coastSky(site, day) }.getOrNull() }
@@ -246,7 +247,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     val channel = state.site == 14
     val stale = state.snapshot?.let { now - it.updated >= 21600L } == true
     fun choose(epoch: Long) {
-        chosenHour = if (epoch == hours.firstOrNull()?.epoch) 0L else epoch
+        chosenHour = if (epoch == now.floorHour()) 0L else epoch
     }
     val historical by key(state.site,state.snapshot?.updated) {
         produceState<CoastHistory>(emptyMap()) {
@@ -270,7 +271,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
         }
     }
     val report = remember(series,sky,now,day,channel,stale) {
-        if (hour==null) null else fishingReport(hours,day,sky,now,channel,stale)
+        if (hours.isEmpty()) null else fishingReport(hours,day,sky,now,channel,stale)
     }
     val plan by key(day,site,sky,report,historical,pattern,buffer,warningLocal,stale) {
         produceState<TripPlan?>(null,now) {
@@ -289,48 +290,39 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             Text(label("تحديث", "Refresh"))
         }
     }
+    // Keep the selected time visible while reading the panels. Scroll it with
+    // the content when landscape or large text leaves little vertical space.
+    val config = LocalConfiguration.current
+    val pinClock = config.screenHeightDp / config.fontScale >= 500
+    if (pinClock) {
+        ReportClock(time, ::choose)
+        Spacer(Modifier.height(6.dp))
+    }
     val warning = coastWarning(state, ar)
-    if (warning != null && list.firstVisibleItemIndex > 0) {
+    if (warning != null && list.firstVisibleItemIndex > (if (pinClock) 0 else 1)) {
         Text(warning, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
     LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (!pinClock) item { ReportClock(time, ::choose) }
         item {
             CoastStatusText(state, now)
             SitePicker(state, model, fix)
         }
-        if (hour != null && series != null) {
-            item {
-                val today = now.adenDate()
-                val days = hours.map { it.epoch.adenDate() }.distinct()
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    days.forEach { date ->
-                        FilterChip(day == date, {
-                            val rows = hours.filter { it.epoch.adenDate() == date }
-                            val noon = date.atStartOfDay(adenZone).toEpochSecond()+43200
-                            choose(if (date == today) rows.first().epoch else rows.minBy { kotlin.math.abs(it.epoch-noon) }.epoch)
-                        }, label = { Text(dayCaption(date,today,ar)) })
-                    }
-                    if (selected != 0) TextButton({ chosenHour=0L }){Text(label("الآن","Now"))}
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                time.days.forEach { date ->
+                    FilterChip(day == date, { choose(time.onDay(date,now,hours)) },
+                        label = { Text(dayCaption(date,now.adenDate(),ar)) })
                 }
-            }
-        } else {
-            item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    (0..3).forEach { d ->
-                        FilterChip(dayOffset==d,{dayOffset=d},label={
-                            Text(dayCaption(now.adenDate().plusDays(d.toLong()),now.adenDate(),ar))
-                        })
-                    }
-                }
+                if (chosenHour != 0L) TextButton({ chosenHour=0L }) { Text(label("الآن","Now")) }
             }
         }
         item {
             val chart=plan
             if (chart==null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else FishingDayCard(chart,day,now,hour,channel,stale,warningLocal,buffer,
-                hours.getOrNull(selected-1)?.epoch,hours.getOrNull(selected+1)?.epoch,::choose)
+            else FishingDayCard(chart,time,now,channel,stale,warningLocal,buffer,::choose)
         }
         item {
             PlanOptions(learning,{learning=it;settings.edit().putBoolean("learnTrips",it).apply()},
@@ -339,13 +331,6 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
                 samples.map { it.epoch.adenDate() }.distinct().size,pattern!=null,log)
         }
         if (hour != null && series != null) {
-            item {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    SeaSymbol(SeaIcon.CLOCK)
-                    Text(ltrValue(hour.epoch.stamp())+label("  بتوقيت عدن","  Aden time"),
-                        style=MaterialTheme.typography.titleMedium)
-                }
-            }
             item {
                 val env = remember(historical,hour) { environment(historical,hour.epoch,now) }
                 PressurePanel(site,hour,series,learning,env)
@@ -367,11 +352,11 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
                 Text(label("بُعد الخلية عن المنطقة • الرياح ","Grid offset • wind ") +
                     series.windKm.measure(" km")+label("  البحر ","  sea ")+series.seaKm.measure(" km"),
                     style=MaterialTheme.typography.bodySmall)
-                Text(ltrValue(hour.epoch.stamp())+label("  بتوقيت عدن","  Aden time"))
+                Text(hour.epoch.adenLines())
                 ForecastTrend(hours, selected, units)
                 if(hours.size>1) Slider(value=selected.toFloat(),onValueChange={ choose(hours[kotlin.math.round(it).toInt()].epoch) },
                     valueRange=0f..hours.lastIndex.toFloat(), steps=hours.size-2)
-                Text(label("نهاية التوقعات  ","Coverage ends  ")+ltrValue((hours.last().epoch+3600).stamp()),
+                Text(label("نهاية التوقعات  ","Coverage ends  ")+(hours.last().epoch+3600).adenLines(),
                     style=MaterialTheme.typography.bodySmall)
             } }
             item { CoastPanel(label("الرياح على ارتفاع 10 أمتار", "Wind at 10 metres"),SeaIcon.WIND) {
@@ -408,6 +393,14 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
                 SourceLink(label("دليل اختيار الجيغ","Choosing a jig"),"https://fish.shimano.com/en-US/news/news-listing/jig-selection-benny-ortiz.html")
             } }
             }
+        } else if (hours.isNotEmpty()) {
+            item {
+                TextButton(onClick = {
+                    choose(hours.minBy { kotlin.math.abs(it.epoch-time.epoch) }.epoch)
+                }) {
+                    Text(label("عرض أقرب ساعة لها توقعات بحرية", "Show nearest hour with a marine forecast"))
+                }
+            }
         } else {
             item {
                 Text(label("تعمل الملاحة وحساب الشمس والقمر دون اتصال. حدّث عبر الإنترنت لاستلام التوقعات.",
@@ -415,7 +408,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             }
         }
         item { SkyPanel(day, sky) }
-        if (learning) item { FishingPanel(site, hour, now) }
+        if (learning) item { FishingPanel(site, time.epoch) }
         item { CoastSetting(state.auto, model::setAuto) }
         item {
             Text(label("توقعات إرشادية فقط. لا تعتمد عليها وحدها لاتخاذ قرار الإبحار.",
@@ -469,7 +462,13 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     val names = if (ar) listOf("محاق","هلال متزايد","التربيع الأول","أحدب متزايد","بدر","أحدب متناقص","التربيع الأخير","هلال متناقص")
         else listOf("New moon","Waxing crescent","First quarter","Waxing gibbous","Full moon","Waning gibbous","Last quarter","Waning crescent")
     CoastPanel(l("الشمس والقمر • حساب محلي", "Sun & moon • calculated offline"),SeaIcon.SUN) {
-        Text(ltrValue(day.toString()) + l("  بتوقيت عدن", "  Aden time"))
+        val hijri = remember(day, ar) { day.hijriLabel(ar) }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(l("الميلادي  ", "Gregorian  ") + ltrValue(day.toString()))
+            Text(l("الهجري  ", "Hijri  ") + (hijri ?: "—"), color = MaterialTheme.colorScheme.primary)
+            Text(l("بتوقيت عدن • تقويم أم القرى", "Aden time • Umm al-Qura calendar"),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (sky != null) {
             fun event(time: Long?) = time?.let { ltrValue(it.clock()) } ?: l("لا يحدث اليوم", "None today")
             CoastReading(l("الشروق", "Sunrise"), event(sky.sunrise))
@@ -493,11 +492,11 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     }
 }
 
-@Composable private fun FishingPanel(site: CoastSite, selected: CoastHour?, now: Long) {
+@Composable private fun FishingPanel(site: CoastSite, selected: Long) {
     val ar = LocalArabic.current
     fun l(a: String, e: String) = if (ar) a else e
     val prefs = LocalContext.current.getSharedPreferences("marine_fishing", 0)
-    val hour = Instant.ofEpochSecond(selected?.epoch ?: now).atOffset(adenZone).hour
+    val hour = selected.localHour()
     val record by produceState<CatchHistory?>(null, site, hour / 3) {
         value = null
         value = withContext(Dispatchers.Default) {
@@ -505,7 +504,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
         }
     }
     CoastPanel(l("سجلّ الصيد ضمن 25 كم","Catch history within 25 km"),SeaIcon.HISTORY) {
-        val slot = (selected?.epoch ?: now).adenDate().atStartOfDay(adenZone).toEpochSecond() + (hour / 3) * 10800
+        val slot = selected.adenDate().atStartOfDay(adenZone).toEpochSecond() + (hour / 3) * 10800
         Text(ltrValue(slot.clock()+" – "+(slot+10800).clock()))
         val history = record
         if (history != null && history.minutes > 0) {
