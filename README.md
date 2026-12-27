@@ -2,9 +2,11 @@
 
 Offline marine navigation for Android 8.0 and later. The Arabic and English interfaces cover GPS fixes, waypoints, routes, TrackBack, track recording, anchor monitoring, and fishing tools.
 
-## 1.1.0 coastal preview 6
+## 1.1.0 coastal preview 7
 
-**Sea & fishing** places the selected Aden hour and date above the report. On tall screens the time stays visible while scrolling. Chart taps and the previous and next buttons change the same hour. Hours outside the available forecast show astronomy only. **Sun & moon** adds the offline Umm al-Qura Hijri date under the selected Gregorian date. Local moon sightings may differ.
+**Sea & fishing** shows the selected Aden hour, weekday and Gregorian date with the Umm al-Qura Hijri date underneath. Both calendars match **Sun & moon** offline. Local moon sightings may differ. On tall screens the time stays visible while scrolling. Chart taps and the previous and next buttons change the same hour.
+
+**Tides (الحمل والفساد)** shows a regional fishing calendar alongside the moon's phase, the forecast level curve and surface current. Tap the curve to change the hour. Open **Tide details & Hijri guide** for the rise or fall between consecutive turns and the calendar's origins. The names do not rate boat safety or promise a catch. With only offline astronomy available, the calendar still works.
 
 The light appearance uses muted blue-gray backgrounds, lighter reading cards and dark system icons. Choose **Settings → Appearance → Light** to try it independently of your phone theme. **System** follows Android's day and night setting.
 

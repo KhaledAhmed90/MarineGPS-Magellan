@@ -4,6 +4,8 @@ import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.chrono.HijrahDate
 import java.time.temporal.ChronoField
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.abs
 
 // One selection drives the clock, chart cursor, marine readings and both calendars.
@@ -35,6 +37,11 @@ internal fun reportTime(now: Long, chosen: Long, hours: List<CoastHour>): Report
 // Keep each line isolated so Arabic layout never reverses AM/PM or the ISO date.
 internal fun Long.adenLines() = ltrValue(clock()) + "\n" + ltrValue(adenDate().toString())
 
+internal fun LocalDate.weekdayAndDate(ar: Boolean): String {
+    val locale = if (ar) Locale("ar", "YE") else Locale.ENGLISH
+    return dayOfWeek.getDisplayName(TextStyle.FULL, locale) + " " + ltrValue(toString())
+}
+
 private val hijriArabic = listOf(
     "محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة",
     "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"
@@ -45,13 +52,19 @@ private val hijriEnglish = listOf(
 )
 
 // Convert the selected civil date in Aden, independent of the device time zone.
-internal fun LocalDate.hijriLabel(ar: Boolean): String? = try {
-    val hijri = HijrahDate.from(this)
-    val day = hijri.get(ChronoField.DAY_OF_MONTH)
-    val month = (if (ar) hijriArabic else hijriEnglish)[hijri.get(ChronoField.MONTH_OF_YEAR) - 1]
-    val year = hijri.get(ChronoField.YEAR)
-    if (ar) "$day $month $year هـ" else "$day $month $year AH"
+private fun LocalDate.ummAlQura(): HijrahDate? = try {
+    HijrahDate.from(this)
 } catch (_: DateTimeException) {
     // The bundled Umm al-Qura data has a finite range.
     null
+}
+
+internal fun LocalDate.hijriDay() = ummAlQura()?.get(ChronoField.DAY_OF_MONTH)
+
+internal fun LocalDate.hijriLabel(ar: Boolean): String? {
+    val hijri = ummAlQura() ?: return null
+    val day = hijri.get(ChronoField.DAY_OF_MONTH)
+    val month = (if (ar) hijriArabic else hijriEnglish)[hijri.get(ChronoField.MONTH_OF_YEAR) - 1]
+    val year = hijri.get(ChronoField.YEAR)
+    return if (ar) "$day $month $year هـ" else "$day $month $year AH"
 }

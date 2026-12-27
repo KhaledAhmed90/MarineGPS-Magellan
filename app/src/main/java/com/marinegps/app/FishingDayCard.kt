@@ -138,6 +138,16 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     }
 }
 
+@Composable internal fun DayHourAxis() {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(Modifier.fillMaxWidth()) {
+            listOf("12 AM","6 AM","12 PM","6 PM").forEach {
+                Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
 @Composable internal fun ReportClock(time: ReportTime, choose: (Long) -> Unit) {
     val ar = LocalArabic.current
     val colors = MaterialTheme.colorScheme
@@ -151,13 +161,17 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
                 modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
                 Text(if (ar) "السابقة" else "Prev")
             }
-            Column(Modifier.weight(2.3f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(2.6f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(ltrValue(time.epoch.clock()), style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text(ltrValue(time.day.toString()), style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(remember(time.day, ar) { time.day.weekdayAndDate(ar) },
+                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                remember(time.day, ar) { time.day.hijriLabel(ar) }?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.primary,
+                        textAlign = TextAlign.Center)
+                }
                 Text(label, style = MaterialTheme.typography.labelMedium,
-                    color = colors.primary, textAlign = TextAlign.Center)
+                    color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             TextButton(onClick = { time.next?.let(choose) }, enabled = time.next != null,
                 modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
@@ -228,13 +242,7 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
             }
             HorizontalDivider()
             for (i in 0..2) WeatherStrip(chart,i,cursor,choose)
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr){
-                Row(Modifier.fillMaxWidth()){
-                    listOf("12 AM","6 AM","12 PM","6 PM").forEach {
-                        Text(it,Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
+            DayHourAxis()
             Text(l("الأعلى أقوى أو أهدأ • البرتقالي حذر • الأحمر خطر • الرمادي بلا ترشيح",
                 "Taller = stronger or calmer • amber caution • red danger • gray unrated"),
                 style=MaterialTheme.typography.bodySmall)

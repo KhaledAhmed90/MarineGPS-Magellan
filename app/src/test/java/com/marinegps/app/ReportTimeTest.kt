@@ -77,6 +77,16 @@ class ReportTimeTest {
         assertEquals(start,next.onDay(date,now,hours))
     }
 
+    @Test fun weekdayAndBothCalendarsSwitchAtAdenMidnight() {
+        val before = reportTime(now, Instant.parse("2026-12-27T20:59:00Z").epochSecond, hours)
+        assertEquals("الأحد " + ltrValue("2026-12-27"), before.day.weekdayAndDate(true))
+        assertEquals(18, before.day.hijriDay())
+        val after = reportTime(now, before.next!!, hours)
+        assertEquals("Monday " + ltrValue("2026-12-28"), after.day.weekdayAndDate(false))
+        assertEquals("الاثنين " + ltrValue("2026-12-28"), after.day.weekdayAndDate(true))
+        assertEquals(19, after.day.hijriDay())
+    }
+
     @Test fun hijriYearBoundaryAndUnsupportedDates() {
         assertEquals("29 ذو الحجة 1447 هـ", LocalDate.of(2026,6,15).hijriLabel(true))
         assertEquals("1 محرم 1448 هـ", LocalDate.of(2026,6,16).hijriLabel(true))

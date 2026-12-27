@@ -250,16 +250,5 @@ private fun signedChange(n:Double, unit:String) = ltrValue((if (n>0) "+" else ""
         hour.tempC?.let { ltrValue(fmtPoint(it,1)+" °C") } ?: "—") {
         env.tempChange?.let { Text((if(ar)"التغيّر خلال يوم  " else "24 h change  ")+signedChange(it," °C")) }
         env.tempAnomaly?.let { Text((if(ar)"الفرق عن المعتاد  " else "Compared to usual  ")+signedChange(it," °C")) }
-        env.tideRate?.let {
-            val moving=when {
-                abs(it)<.025 -> if(ar)"قرب استقرار المنسوب" else "Nearly level"
-                it>0 -> if(ar)"المنسوب يرتفع" else "Rising water"
-                else -> if(ar)"المنسوب ينخفض" else "Falling water"
-            }
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                BearingArrow(if(abs(it)<.025)90.0 else if(it>0)0.0 else 180.0,MaterialTheme.colorScheme.primary)
-                Text(moving+" · "+signedChange(it*100,if(ar)" cm/h" else " cm/h"))
-            }
-        }
     }
 }

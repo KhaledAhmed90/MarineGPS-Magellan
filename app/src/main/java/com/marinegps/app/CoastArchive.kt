@@ -98,7 +98,7 @@ internal fun environment(history: CoastHistory, hour: Long, knownUntil: Long): E
     fun change(t: Long, step: Int) = difference(at(t)?.pressure, at(t-step*3600L)?.pressure)
     fun anomaly(step: Int) = difference(change(hour,step),reference(days.mapNotNull { change(it,step) }))
     return Environment(
-        difference(at(hour+3600)?.levelM,at(hour-3600)?.levelM)?.div(2),
+        h?.levelM?.let { difference(at(hour+3600)?.levelM,at(hour-3600)?.levelM)?.div(2) },
         change(hour,3), change(hour,6), anomaly(3), anomaly(6),
         difference(h?.tempC,at(hour-86400)?.tempC),
         difference(h?.tempC,reference(days.mapNotNull { at(it)?.tempC }))

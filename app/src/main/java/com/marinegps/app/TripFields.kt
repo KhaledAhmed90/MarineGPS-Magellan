@@ -114,12 +114,17 @@ import java.time.LocalDate
     }
     if (!details) return
     fun num(k:String,u:String,n:Int=1)=info.optional(k)?.let { ltrValue(fmtPoint(it,n)+" "+u) } ?: "—"
+    val date = time.adenDate()
+    date.hijriLabel(ar)?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    folkTide(date.hijriDay())?.let { Text(l("تقويم خليجي شعبي • ","Gulf tradition • ") + it.label(ar)) }
+    lunarTide(info.optInt("phase", -1))?.let { Text(it.label(ar)) }
     if (info.has("download")) {
         Text(l("قيم نموذجية • حُفظت ","Model estimates • downloaded ")+ltrValue(info.getLong("download").stamp()),
             style=MaterialTheme.typography.bodySmall)
         Text(l("رياح ","Wind ")+num("wind","kn")+l("  موج ","  Waves ")+num("wave","m",2))
         Text(l("تيار ","Current ")+num("current","km/h")+l("  منسوب ","  Level ")+num("level","m",2))
         Text(l("تغيّر المنسوب ","Level trend ")+num("tideRate","m/h",2))
+        if (info.has("levelSpan")) Text(l("مدى منسوب اليوم ","Daily level range ")+num("levelSpan","m",2))
         Text(l("حرارة ","Water ")+num("temperature","°C")+l("  ضغط ","  Pressure ")+num("pressure","hPa"))
         Text(l("تغيّر الضغط 3 / 6 ساعات ","Pressure change 3 / 6 h ")+num("delta3","hPa")+" · "+num("delta6","hPa"))
     }

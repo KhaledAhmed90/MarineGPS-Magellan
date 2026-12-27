@@ -32,6 +32,20 @@ For each group, at most 360 recent records enter a transparent nearest-neighbor 
 
 **Trial jig weight.** Select a target depth (5–80 m, saved per site). The initial 20 m is an example. For vertical metal jigs the app uses 1 g per foot for speed jigging or 1.4 g per foot for slow pitch, based on [Shimano's selection guide](https://fish.shimano.com/en-US/news/news-listing/jig-selection-benny-ortiz.html). It rounds to 5 g and adds a trial increment of 10 g for surface current from 1 to under 2 kn, or 20 g at 2 kn and above. Those increments are app estimates. Surface current cannot measure drift, line drag or flow at depth. Adjust for tackle and line angle within the rod rating. This guidance does not cover sinkers or all techniques.
 
+## Haml and fasad on the Aden coast
+
+The report and Sun & moon use the same selected civil date in Aden, independent of device time zone. The weekday appears beside the Gregorian date and the offline Umm al-Qura date underneath. Local sightings may differ. The app shows three distinct readings.
+
+1. **Fishing tradition.** A [Hadrami account](https://www.test.doannews.com/متى-وكيف-تصطاد-الاسماك؟/) relates haml and fasad to stronger and weaker water movement. The day labels follow one [Kuwaiti calendar](https://kuwaituna.net/جدول-الحمل-والفساد/). Days 1–4 are greater haml, 5–11 lesser fasad, 12–18 lesser haml, 19–26 greater fasad and 27 to month end returning haml. [Bahraini accounts](https://www.alwasatnews.com/data/2009/2561/pdf/fdt.pdf#page=5) have different transition dates. No equivalent day boundaries were established for Aden, Ahwar or Bab el-Mandeb.
+2. **Astronomical tendency.** The same eight 45° sectors as Sun & moon, computed at Aden noon, indicate a tendency toward wider ranges near new and full moon and narrower ranges near the quarters. Lunar distance and local response can change which spring is greater. See [NOAA on spring tides near perigee](https://oceanservice.noaa.gov/facts/perigean-spring-tide.html).
+3. **Local model.** The day span is the maximum minus minimum over all 24 hourly estimates, midnight through 11 PM. The graph uses a common scale for the site's saved forecast and leaves gaps blank. A comparison median needs at least seven complete dates from the 14 before today or the selected date, whichever comes first. The detail view lists the signed change between successive turns inside the date. A plateau needs a reversal, and gaps break a leg. The hourly rate uses the two neighboring levels only when all three readings exist.
+
+[Aden has mixed tides](https://pmc.ncbi.nlm.nih.gov/articles/PMC10036540/). Two rises in one day can differ. The [Open-Meteo marine model](https://open-meteo.com/en/docs/marine-weather-api) includes weather effects and its current is a surface estimate. [Slack current can occur away from high or low water](https://tidesandcurrents.noaa.gov/faq.html). Consult [Port of Aden tables](https://www.portofaden.net/ar/tides) locally. Never transfer the port times to Ahwar or the strait, infer depth or use the lunar calendar to override a boat warning.
+
+**Optional comparisons.** A timed log can retain the day's modeled level span. Older entries still use their saved phase and fishing date. When enabled, the descriptive summary requires at least three prior fishing dates in the same lunar tendency and selected fishing group. It divides total fish by total effort including zero catches. Neither lunar names nor folk labels add points.
+
+For personal ranking the alternative comparison divides the existing level term equally between hourly trend and daily span. The span difference is the absolute difference divided by the larger span, or zero for equal spans. At least eight earlier dates with spans and complete coverage of the four held-out dates are required. On the same four dates it must beat both the original comparison and the overall rate. A tie leaves the original rule in place. With no span the original comparison is available only if it independently beat the overall rate. These are experimental checks on the user's own records.
+
 ## Forecast details
 
 - IFS and GFS are wind forecasts. MFWAM and ECMWF WAM give significant wave height. Agreement does not establish measurement accuracy.
@@ -41,6 +55,10 @@ For each group, at most 360 recent records enter a transparent nearest-neighbor 
 Data from [Open-Meteo](https://open-meteo.com/en/licence), ECMWF, NOAA/NCEP, Météo-France and Copernicus Marine. The app converts times and units and derives turning points and relative rankings. Check [terms](https://open-meteo.com/en/terms) and weighted request limits before wider rollout. Public endpoints are for non-commercial use.
 
 ## Preview checks
+
+- Select 11 PM followed by midnight. Confirm the weekday and both dates advance together in the header and Sun & moon. In airplane mode with an empty cache, confirm the calendar still appears without current estimates.
+- Tap the level curve in Arabic and English. Compare its selected hour with the fishing and boat charts. Switch sites, check partial days, and compare high and low water with the technical panel.
+- With personal comparisons disabled, confirm the private catch summary is hidden. With comparisons enabled, review a saved trip from a different Hijri date and a timed zero catch.
 
 Build with JDK 17, Gradle 8.9, Android SDK 35 and Build Tools 35.0.0 using `gradle :app:testReleaseUnitTest :app:assembleDebug`. The preview uses a separate app ID and debug certificate.
 

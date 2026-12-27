@@ -53,7 +53,7 @@ internal fun coastWarning(state: CoastState, ar: Boolean): String? {
     return now
 }
 
-private fun Double?.measure(unit: String, decimals: Int = 1) =
+internal fun Double?.measure(unit: String, decimals: Int = 1) =
     this?.let { ltrValue(String.format(Locale.US, "%." + decimals + "f", it) + unit) } ?: "—"
 
 private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 1852 / 3600, units)) } ?: "—"
@@ -129,7 +129,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     }
 }
 
-@Composable private fun CoastPanel(title: String, icon: SeaIcon, content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun CoastPanel(title: String, icon: SeaIcon, content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -141,7 +141,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     }
 }
 
-@Composable private fun CoastReading(label: String, value: String) {
+@Composable internal fun CoastReading(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.titleSmall)
@@ -325,6 +325,16 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
             else FishingDayCard(chart,time,now,channel,stale,warningLocal,buffer,::choose)
         }
         item {
+            val tide = remember(day,series,historical,now.adenDate(),hours.isEmpty()) {
+                if (series == null || hours.isEmpty()) null else tideDay(day,series,historical,now)
+            }
+            val rate = remember(hour,historical) {
+                hour?.let { environment(historical,it.epoch,now).tideRate }
+            }
+            TidePanel(site,time,sky,hour,rate,tide,stale,profiles.getOrNull(profileIndex),samples,
+                pattern?.usesRange == true,::choose)
+        }
+        item {
             PlanOptions(learning,{learning=it;settings.edit().putBoolean("learnTrips",it).apply()},
                 buffer,{buffer=it;settings.edit().putInt("travelMin",it).apply()},
                 warningLocal,{warningLocal=it; settings.edit().putBoolean("localWarning",it).apply()},profiles,profileIndex,{profileIndex=it},
@@ -424,7 +434,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     }
 }
 
-@Composable private fun SourceLink(text: String, url: String) {
+@Composable internal fun SourceLink(text: String, url: String) {
     val uri = LocalUriHandler.current
     var failed by remember { mutableStateOf(false) }
     TextButton(onClick = { failed = runCatching { uri.openUri(url) }.isFailure }) { Text(text) }
@@ -464,7 +474,7 @@ private fun Double?.knots(units: String) = this?.let { ltrValue(speedLabel(it * 
     CoastPanel(l("الشمس والقمر • حساب محلي", "Sun & moon • calculated offline"),SeaIcon.SUN) {
         val hijri = remember(day, ar) { day.hijriLabel(ar) }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(l("الميلادي  ", "Gregorian  ") + ltrValue(day.toString()))
+            Text(l("الميلادي  ", "Gregorian  ") + remember(day, ar) { day.weekdayAndDate(ar) })
             Text(l("الهجري  ", "Hijri  ") + (hijri ?: "—"), color = MaterialTheme.colorScheme.primary)
             Text(l("بتوقيت عدن • تقويم أم القرى", "Aden time • Umm al-Qura calendar"),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

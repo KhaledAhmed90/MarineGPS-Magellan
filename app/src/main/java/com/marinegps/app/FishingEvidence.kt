@@ -51,6 +51,7 @@ internal fun catchConditions(site: Int, time: Long, archive: CoastHistory, sky: 
         .put("wave",w.rougherWave).put("waveFrom",w.waveFrom).put("period",w.periodS)
         .put("current",w.currentKmh).put("towards",w.currentTo).put("level",w.levelM)
         .put("temperature",w.tempC).put("pressure",w.pressure).put("tideRate",env.tideRate)
+        .put("levelSpan",archive.levelSpan(hour.adenDate()))
         .put("delta3",env.pressure3).put("delta6",env.pressure6).put("anomaly3",env.unusual3)
         .put("anomaly6",env.unusual6).put("temp24",env.tempChange).put("tempAnomaly",env.tempAnomaly)
     return result
@@ -78,6 +79,7 @@ internal fun validateConditions(o: JSONObject, time: Long) {
     if (o.has("window")) MoonKind.valueOf(o.getString("window"))
     if (o.has("lit")) require(o.getInt("lit") in 0..100)
     if (o.has("phase")) require(o.getInt("phase") in 0..7)
+    if (o.has("levelSpan")) require(o.getDouble("levelSpan") in 0.0..40.0)
     if (o.has("download")) require(o.getLong("download") > 0)
     for (field in listOf("pressure","temperature","current","towards","level","tideRate","wind","wave",
         "from","gust","period","waveFrom","delta3","delta6","anomaly3","anomaly6","temp24","tempAnomaly"))
@@ -124,7 +126,7 @@ internal fun learningGroups(log: JSONArray, site: Int, now: Long): Map<FishProfi
 
 // Units below are similarity scales, not biological thresholds. Subtract the usual
 // same-hour pressure cycle. Missing anomalies never get counted as favorable.
-private fun distance(a: JSONObject, b: JSONObject): Double {
+private fun distance(a: JSONObject, b: JSONObject, withRange: Boolean): Double {
     fun diff(key:String, scale:Double): Double {
         val x=a.optional(key) ?: return .5
         val y=b.optional(key) ?: return .5
@@ -134,25 +136,41 @@ private fun distance(a: JSONObject, b: JSONObject): Double {
     val angle=abs((a.optional("towards") ?: 0.0)-(b.optional("towards") ?: 0.0))
     val direction=if (a.has("towards") && b.has("towards")) (1-cos(Math.toRadians(angle)))/2 else .5
     val moon=if(a.optString("window")==b.optString("window")) 0.0 else 1.0
+    // Share the existing water-level term. Neither the folk name nor the
+    // astronomical label is an additional predictor or a catch bonus.
+    val trend = diff("tideRate", .4)
+    val tide = if (withRange) {
+        val x = a.getDouble("levelSpan")
+        val y = b.getDouble("levelSpan")
+        val rangeDifference = if (x == y) 0.0 else abs(x-y) / max(x,y)
+        (trend + rangeDifference) / 2
+    } else trend
     return (min(clock,24-clock)/12.0 + moon + diff("lit",100.0) +
-        diff("tideRate",.4) + (diff("current",3.704)+direction)/2 +
+        tide + (diff("current",3.704)+direction)/2 +
         (diff("anomaly3",3.0)+diff("anomaly6",4.0))/2 +
         (diff("temperature",4.0)+diff("tempAnomaly",2.0)+diff("temp24",1.0))/3)/7
 }
 
-internal class LocalPattern private constructor(private val samples: List<CatchSample>,val days: Int) {
+internal class LocalPattern private constructor(
+    private val samples: List<CatchSample>, val days: Int,
+    val usesRange: Boolean, private val trendValidated: Boolean
+) {
     private val typical = rate(samples)
     fun relative(info: JSONObject): Double? {
         if (!info.has("current") || !info.has("temperature") || !info.has("tideRate") ||
             !info.has("pressure") || !info.has("lit")) return null
-        val local = estimate(samples,info) ?: return null
+        val withRange = usesRange && info.has("levelSpan")
+        if (!withRange && !trendValidated) return null
+        val local = estimate(samples,info,withRange) ?: return null
         return local / typical
     }
     companion object {
         private fun rate(rows: List<CatchSample>) = rows.sumOf { it.fish.toLong() }*60.0/rows.sumOf { it.minutes.toLong() }
-        private fun estimate(rows: List<CatchSample>, info: JSONObject): Double? {
-            val near = rows.map { it to distance(it.conditions,info) }.filter { it.second <= .42 }
+        private fun estimate(rows: List<CatchSample>, info: JSONObject, withRange: Boolean): Double? {
+            val near = rows.asSequence().filter { !withRange || it.conditions.has("levelSpan") }
+                .map { it to distance(it.conditions,info,withRange) }.filter { it.second <= .42 }
                 .sortedBy { it.second }.take(12).map { it.first }
+                .toList()
             if (near.map { it.epoch.adenDate() }.distinct().size < 3) return null
             return rate(near)
         }
@@ -164,14 +182,24 @@ internal class LocalPattern private constructor(private val samples: List<CatchS
             val train=samples.filter { it.epoch.adenDate()<cutoff }
             if (train.none { it.fish>0 }) return null
             val average=rate(train)
-            var error=0.0
-            var baseline=0.0
-            for (item in samples.filter { it.epoch.adenDate()>=cutoff }) {
-                val fit=estimate(train,item.conditions) ?: return null
-                error+=abs(item.fish-fit*item.minutes/60)
-                baseline+=abs(item.fish-average*item.minutes/60)
+            val recent = samples.filter { it.epoch.adenDate() >= cutoff }
+            val baseline = recent.sumOf { abs(it.fish - average * it.minutes / 60) }
+            fun error(withRange: Boolean): Double {
+                var total = 0.0
+                for (item in recent) {
+                    val fit = estimate(train,item.conditions,withRange) ?: return Double.POSITIVE_INFINITY
+                    total += abs(item.fish - fit * item.minutes / 60)
+                }
+                return total
             }
-            return if (error < baseline) LocalPattern(samples,dates.size) else null
+            val original = error(false)
+            // Compare on identical held-out dates. Require eight earlier range dates
+            // and four complete test dates. A tie keeps the simpler model.
+            val enough = recent.all { it.conditions.has("levelSpan") } &&
+                train.filter { it.conditions.has("levelSpan") }.map { it.epoch.adenDate() }.distinct().size >= 8
+            val withRange = enough && original.isFinite() && error(true) < min(original, baseline)
+            return if (withRange || original < baseline)
+                LocalPattern(samples, dates.size, withRange, original < baseline) else null
         }
     }
 }

@@ -1,0 +1,180 @@
+package com.marinegps.app
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+
+@Composable private fun LevelCurve(time: ReportTime, tide: TideDay, choose: (Long) -> Unit) {
+    val levels = tide.levels
+    val valid = levels.filterNotNull()
+    val low = tide.scale?.start ?: return
+    val high = tide.scale.endInclusive
+    val ink = MaterialTheme.colorScheme.onSurface
+    val marker = MaterialTheme.colorScheme.surface
+    val sea = MaterialTheme.colorScheme.plots.sea
+    val cursor = time.epoch.localHour()
+    val currentChoose by rememberUpdatedState(choose)
+    val start = time.epoch - cursor * 3600L
+    val range = valid.minOrNull().measure(" m", 2) + " – " + valid.maxOrNull().measure(" m", 2)
+    val description = if (LocalArabic.current) "منسوب البحر خلال اليوم $range" else "Daily sea level $range"
+    Canvas(Modifier.fillMaxWidth().height(62.dp).semantics { contentDescription = description }
+        .pointerInput(start) {
+            detectTapGestures { tap ->
+                val hour = (24 * tap.x / size.width).toInt().coerceIn(0, 23)
+                currentChoose(start + hour * 3600L)
+            }
+        }) {
+        val step = size.width / 24
+        val pad = 7.dp.toPx()
+        fun point(i: Int) = levels.getOrNull(i)?.let {
+            val fraction = if (high == low) .5f else ((it - low) / (high - low)).toFloat()
+            Offset((i + .5f) * step, pad + (1f - fraction) * (size.height - 2 * pad))
+        }
+        for (i in 0..23) {
+            if (i % 6 == 0) drawLine(ink.copy(alpha = .14f), Offset(i*step,0f), Offset(i*step,size.height))
+            val x = (i + .5f) * step
+            if (i == cursor) drawLine(ink.copy(alpha = .12f), Offset(x,0f), Offset(x,size.height), .92f*step)
+            val p = point(i) ?: continue
+            drawLine(sea.copy(alpha = .15f), p, Offset(p.x,size.height), step*.72f)
+            point(i-1)?.let { drawLine(sea, it, p, 2.dp.toPx()) }
+            drawCircle(sea, 1.6.dp.toPx(), p)
+        }
+        point(cursor)?.let {
+            drawCircle(ink, 5.dp.toPx(), it)
+            drawCircle(marker, 3.dp.toPx(), it)
+        }
+    }
+    DayHourAxis()
+}
+
+@Composable private fun TideGuide(folk: FolkTide?) {
+    val ar = LocalArabic.current
+    fun l(a: String, e: String) = if (ar) a else e
+    val small = MaterialTheme.typography.bodySmall
+    Text(l("في كلام الصيادين، الحمل اشتداد حركة الماء والفساد ضعفها. هذا مثال كويتي تقريبي بأيام أم القرى. قد يختلف عن عُرف عدن ورؤية الهلال.",
+        "Haml describes stronger water movement and fasad describes weaker movement. This approximate Kuwaiti calendar uses Umm al-Qura dates. Local usage and moon sightings can differ."), style = small)
+    val ranges = listOf("1–4", "5–11", "12–18", "19–26", l("27 إلى آخر الشهر","27 to month end"))
+    FolkTide.entries.forEachIndexed { index, stage ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stage.label(ar) + if (stage == folk) l(" • المحدد"," • selected") else "",
+                Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                color = if (stage == folk) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+            Text(if (index < 4) ltrValue(ranges[index]) else ranges[index], style = small)
+        }
+    }
+    Text(l("عند البدر والمحاق يتعاضد تأثير القمر والشمس في المدّ. يضعف هذا التعاضد قرب التربيعين. قد يتأخر اتساع المدى وقد يكون حمل منتصف الشهر أقوى.",
+        "Solar and lunar tides reinforce near full and new moon and partly cancel near the quarters. The largest range can lag the moon and can occur around full moon."), style = small)
+    Text(l("المدى هو الفرق بين أعلى وأدنى منسوب خلال 24 قراءة بالساعة. يتأثر المنسوب بالطقس أيضًا. قد يستمر التيار عند القمة أو القاع، وقد يختلف عند العمق.",
+        "The range spans 24 hourly levels, also affected by weather. Current may continue at high or low water and vary with depth."), style = small)
+    Text(l("لا يضيف الاسم الشعبي نقاطًا للصيد. تبقى حالة القارب مرتبطة بتوقعات البحر والطقس.",
+        "The folk name adds no catch points. Boat ratings still use marine and weather forecasts."), style = small)
+    SourceLink(l("التقويم الشعبي الكويتي • إنترنت","Kuwaiti fishing calendar • online"),
+        "https://kuwaituna.net/جدول-الحمل-والفساد/")
+    SourceLink(l("المدّ والقمر • NOAA • إنترنت","Moon and tides • NOAA • online"),
+        "https://oceanservice.noaa.gov/facts/perigean-spring-tide.html")
+}
+
+@Composable private fun LevelReadings(hour: CoastHour, rate: Double?) {
+    val ar = LocalArabic.current
+    fun l(a: String, e: String) = if (ar) a else e
+    val colors = MaterialTheme.colorScheme
+    val trend = when {
+        rate == null -> l("المنسوب","Water level")
+        abs(rate) < .025 -> l("منسوب شبه ثابت","Nearly level")
+        rate > 0 -> l("المنسوب يرتفع","Rising level")
+        else -> l("المنسوب ينخفض","Falling level")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (rate != null) BearingArrow(if (abs(rate)<.025) 90.0 else if (rate>0) 0.0 else 180.0, colors.primary)
+        CoastReading(trend, hour.levelM.measure(" m",2) +
+            (rate?.let { " · " + (it*100).measure(" cm/h") } ?: ""))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        if (hour.currentKmh != null && hour.currentKmh > 0) hour.currentTo?.let { BearingArrow(it,colors.primary) }
+        CoastReading(l("التيار السطحي","Surface current"), (hour.currentKmh?.div(1.852)).measure(" kn"))
+    }
+}
+
+@Composable internal fun TidePanel(
+    site: CoastSite, time: ReportTime, sky: CoastSky?, hour: CoastHour?, rate: Double?,
+    tide: TideDay?, stale: Boolean, profile: FishProfile?, samples: List<CatchSample>,
+    usesRange: Boolean, choose: (Long) -> Unit
+) {
+    val ar = LocalArabic.current
+    fun l(a: String, e: String) = if (ar) a else e
+    val colors = MaterialTheme.colorScheme
+    val small = MaterialTheme.typography.bodySmall
+    val folk = remember(time.day) { folkTide(time.day.hijriDay()) }
+    val lunar = lunarTide(sky?.phaseIndex)
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    CoastPanel(l("الحمل والفساد • ","Tides • ") + site.label(ar), SeaIcon.TIDE) {
+        if (folk != null) CoastReading(l("تقويم خليجي شعبي","Gulf tradition"), folk.label(ar))
+        if (lunar != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                SeaSymbol(SeaIcon.MOON, colors.plots.fish, Modifier.size(19.dp))
+                Text(lunar.label(ar), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Text(l("قد يختلف التيار هنا. الفساد لا يعني توقف الصيد.",
+            "Local flow can differ. Fasad does not mean fish stop biting."), style = small, color = colors.onSurfaceVariant)
+        HorizontalDivider()
+        if (tide != null && stale) Text(l("توقعات قديمة","Older forecast"), color = colors.error, style = small)
+        if (hour == null || tide == null) {
+            Text(l("لا توجد توقعات بحرية لهذه الساعة. يبقى التقويم متاحًا دون إنترنت.",
+                "No marine forecast for this hour. The calendar works offline."), style = small)
+        } else {
+            LevelReadings(hour, rate)
+        }
+        if (tide != null && tide.levels.any { it != null }) {
+            LevelCurve(time,tide,choose)
+            if (tide.span != null) {
+                CoastReading(l("مدى المنسوب لهذا اليوم","Daily level range"),tide.span.measure(" m",2))
+                tide.reference?.let {
+                    Text(l("المدى المعتاد هنا  ","Typical range here  ") + it.measure(" m",2) +
+                        l(" • وسيط ${tide.referenceDays} من آخر 14 يومًا"," • median of ${tide.referenceDays} of the past 14 days"), style = small)
+                }
+            } else Text(l("تغطية اليوم جزئية، فلا نحسب المدى.","Partial day • range unavailable."), style = small)
+            Text(l("اضغط لتغيير الساعة. المنسوب تقديري بالنسبة للمتوسط العالمي، ولا يبيّن العمق.",
+                "Tap to select an hour. Levels refer to global mean sea level and do not indicate depth."), style = small)
+        }
+        if (usesRange && tide?.span != null) Text(l("حسّن مدى المنسوب تقدير مصيدك في اختبار آخر أربعة أيام صيد، فدخل في المقارنة الشخصية.",
+            "Level range improved the estimate on your last four fishing dates and is included in personal comparisons."), style = small)
+        val record = remember(profile,samples,lunar,time.day) { tideCatch(samples,sky?.phaseIndex,time.day) }
+        if (profile != null && record != null) {
+            HorizontalDivider()
+            Text(l("من سجلك في حالة قمرية مماثلة • ","Your log in a similar lunar phase • ") + profile.title(ar),
+                style = MaterialTheme.typography.labelLarge)
+            val stats = record.effort
+            Text(stats.fishPerHour.measure("",2) + l(" سمكة/ساعة"," fish/h") + " • " +
+                (stats.minutes/60.0).measure(" h") + l(" • ${stats.trips} تسجيلات في ${record.days} أيام",
+                    " • ${stats.trips} entries over ${record.days} days"), style = small)
+        }
+        TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (expanded) l("إخفاء التفاصيل","Hide details")
+                else l("تفاصيل المدّ ودليل الأيام الهجرية","Tide details & Hijri guide"))
+        }
+        if (expanded) {
+            if (tide != null && tide.legs.isNotEmpty()) {
+                Text(l("تغيّر المنسوب بين القمم والقيعان التقريبية","Change between modeled highs and lows"),
+                    style = MaterialTheme.typography.labelLarge)
+                tide.legs.forEach { leg ->
+                    val change = if (leg.change > 0) l("ارتفاع ","Rise ") else l("انخفاض ","Fall ")
+                    CoastReading(change + abs(leg.change).measure(" m",2), ltrValue(leg.start.clock() + " – " + leg.end.clock()))
+                }
+                HorizontalDivider()
+            }
+            TideGuide(folk)
+        }
+    }
+}
