@@ -20,9 +20,7 @@ import kotlin.math.abs
 
 internal fun windBoth(kn: Double?, ar: Boolean): String {
     if (kn == null) return "—"
-    val knots = ltrValue(fmtPoint(kn,1))
-    val km = ltrValue(fmtPoint(kn * 1.852,1))
-    return if (ar) "$knots عقدة  ·  $km كم/س" else "$knots kn  ·  $km km/h"
+    return quantity(fmtPoint(kn,1),"kn",ar) + "  ·  " + quantity(fmtPoint(kn * 1.852,1),"km/h",ar)
 }
 
 @Composable internal fun DirectionLine(angle: Double?, from: Boolean, label: String = "") {
@@ -39,20 +37,35 @@ internal fun windBoth(kn: Double?, ar: Boolean): String {
     }
 }
 
+@Composable internal fun Tip.ink(): Color = when (tone) {
+    Tone.FAVORABLE -> BoatRisk.LOWER.tint()
+    Tone.NEUTRAL -> MaterialTheme.colorScheme.primary
+    Tone.CAUTION -> BoatRisk.CAUTION.tint()
+    Tone.POOR -> BoatRisk.HIGH.tint()
+    Tone.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+@Composable internal fun TipLine(tip: Tip) {
+    Text(tip.label(LocalArabic.current), style = MaterialTheme.typography.titleSmall,
+        color = tip.ink(), fontWeight = FontWeight.Bold)
+}
+
 @Composable private fun ReadingBlock(
-    title: String, icon: SeaIcon, primary: String, color: Color = MaterialTheme.colorScheme.primary,
+    title: String, icon: SeaIcon, primary: String, tip: Tip,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val color = tip.ink()
     Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp),
         colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 SeaBadge(icon,color)
                 Column(Modifier.weight(1f)) {
-                    Text(title,style=MaterialTheme.typography.labelLarge,color=color)
-                    Text(primary,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                    Text(title,style=MaterialTheme.typography.labelLarge)
+                    TipLine(tip)
                 }
             }
+            Text(primary,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
             content()
         }
     }
@@ -96,7 +109,8 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
         style=MaterialTheme.typography.bodySmall)
 }
 
-@Composable internal fun PressurePanel(site: CoastSite, hour: CoastHour, series: CoastSeries,learning:Boolean,env:Environment) {
+@Composable internal fun PressurePanel(site: CoastSite, hour: CoastHour, series: CoastSeries,learning:Boolean,env:Environment,
+    stale: Boolean, comparison: CatchComparison?, profile: FishProfile?) {
     val ar=LocalArabic.current
     fun l(a:String,e:String)=if(ar)a else e
     val prefs=LocalContext.current.getSharedPreferences("marine_fishing",0)
@@ -112,7 +126,11 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
     val category=band?.title(ar) ?: l("غير متوفر","Unavailable")
     val delta=pressureChange(series.hours, hour)
     val number=pressure?.let { "  ·  "+ltrValue(fmtPoint(it,1)+" hPa") }.orEmpty()
-    ReadingBlock(l("ضغط الجو وأكل السمك","Air pressure & feeding"),SeaIcon.PRESSURE,category+number) {
+    ReadingBlock(l("ضغط الجو وأكل السمك","Air pressure & feeding"),SeaIcon.PRESSURE,category+number,
+        pressureTip(hour,delta,stale,comparison)) {
+        if (!stale && comparison != null && profile != null)
+            Text(profile.title(ar) + l(" • هذه الفئة من الضغط مقارنة ببقية الفئات"," • this pressure band vs the others"),
+                style=MaterialTheme.typography.bodySmall)
         if (band == null) return@ReadingBlock
         if (delta != null) {
             val trend=when {
@@ -145,15 +163,19 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
     }
 }
 
-@Composable internal fun WindPanel(hour: CoastHour) {
+@Composable internal fun WindPanel(hour: CoastHour, stale: Boolean) {
     val ar=LocalArabic.current
-    ReadingBlock(if(ar)"سرعة الرياح" else "Wind speed", SeaIcon.WIND, windBoth(hour.windKn,ar)) {
+    ReadingBlock(if(ar)"سرعة الرياح" else "Wind speed", SeaIcon.WIND,
+        windBoth(hour.strongerWind,ar), windTip(hour,stale)) {
+        if (hour.gfsKn != null && hour.windKn != null && hour.gfsKn > hour.windKn)
+            Text(if (ar) "نعرض سرعة النموذج الأعلى. الاتجاه من نموذج IFS." else "Higher model speed shown. Direction from IFS.",
+                style=MaterialTheme.typography.bodySmall)
         DirectionLine(hour.from,true)
         Text((if(ar)"الهبّات  " else "Gusts  ")+windBoth(hour.gustKn,ar), style=MaterialTheme.typography.bodyMedium)
     }
 }
 
-@Composable internal fun CurrentPanel(hour: CoastHour, siteIndex: Int) {
+@Composable internal fun CurrentPanel(hour: CoastHour, siteIndex: Int, stale: Boolean) {
     val ar=LocalArabic.current
     fun l(a:String,e:String)=if(ar)a else e
     val prefs=LocalContext.current.getSharedPreferences("coast_settings",0)
@@ -165,9 +187,11 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
         depth=meters.coerceIn(5,80)
         prefs.edit().putInt(key,depth).apply()
     }
-    val grams=jigGrams(depth,hour.currentKmh,slow)
-    ReadingBlock(l("سرعة التيار السطحي","Surface current"),SeaIcon.CURRENT,windBoth(hour.currentKmh?.div(1.852),ar)) {
+    val grams=if (stale) null else jigGrams(depth,hour.currentKmh,slow)
+    ReadingBlock(l("سرعة التيار السطحي","Surface current"),SeaIcon.CURRENT,
+        windBoth(hour.currentKmh?.div(1.852),ar),currentTip(hour,stale)) {
         DirectionLine(hour.currentTo,false)
+        if (stale) return@ReadingBlock
         HorizontalDivider()
         if (grams != null) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -204,18 +228,12 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
     }
 }
 
-@Composable internal fun BoatPanel(hour: CoastHour, channel: Boolean, stale: Boolean) {
+@Composable internal fun BoatPanel(hour: CoastHour, channel: Boolean, stale: Boolean, tip: Tip) {
     val ar=LocalArabic.current
     fun l(a:String,e:String)=if(ar)a else e
     val risk=hour.boatRisk(channel,stale)
-    val wave=hour.rougherWave?.let { ltrValue(fmtPoint(it,2))+l(" متر"," m") } ?: "—"
-    ReadingBlock(l("الموج وصيد القارب الصغير","Waves & small-boat fishing"),SeaIcon.BOAT,
-        wave+"  ·  "+when(risk) {
-            BoatRisk.HIGH -> l("خطر مرتفع","High risk")
-            BoatRisk.CAUTION -> l("حذر","Caution")
-            BoatRisk.LOWER -> l("أقل خطورة نسبيًا","Relatively lower risk")
-            BoatRisk.UNKNOWN -> l("تقييم غير مكتمل","Incomplete assessment")
-        },risk.tint()) {
+    val wave=hour.rougherWave?.let { quantity(fmtPoint(it,2),l("متر","m"),ar) } ?: "—"
+    ReadingBlock(l("الموج وصيد القارب الصغير","Waves & small-boat fishing"),SeaIcon.BOAT,wave,tip) {
         DirectionLine(hour.waveFrom,true)
         val cause=when {
             (hour.visibilityM ?: 1000.0)<1000 -> l("رؤية أقل من كيلومتر","Visibility below 1 km")
@@ -228,14 +246,7 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
             risk==BoatRisk.CAUTION -> l("موج متقارب","Short wave period")
             else -> ""
         }
-        Text(when(risk){
-            BoatRisk.HIGH -> cause+l(". أجّل الصيد من القارب.",". Postpone boat fishing.")
-            BoatRisk.CAUTION -> cause+l(". قد يصعب تثبيت القارب والصيد.",". Fishing or keeping position may be difficult.")
-            BoatRisk.LOWER -> l("قد يناسب الصيد إذا سمحت التحذيرات المحلية وحدود قاربك.",
-                "Potentially suitable within boat limits and local advisories.")
-            BoatRisk.UNKNOWN -> if (stale) l("التوقع قديم. حدّث البيانات قبل تقييم الخروج.","Older forecast. Refresh before assessing conditions.")
-                else l("لا يمكن تقدير ملاءمة الخروج من هذه البيانات.","Cannot assess suitability from this data.")
-        })
+        if (!stale && cause.isNotEmpty()) Text(cause)
         Text(l("نعرض أعلى تقدير للنموذجين. قد تكون موجات منفردة أعلى بكثير.",
             "Higher of the two forecasts. Individual waves can be much larger."),
             style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -244,10 +255,15 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
 
 private fun signedChange(n:Double, unit:String) = ltrValue((if (n>0) "+" else "")+fmtPoint(n,1)+unit)
 
-@Composable internal fun WaterPanel(hour: CoastHour,env: Environment) {
+@Composable internal fun WaterPanel(hour: CoastHour,env: Environment,stale: Boolean,
+    comparison: CatchComparison?, profile: FishProfile?) {
     val ar=LocalArabic.current
     ReadingBlock(if(ar)"حرارة سطح البحر" else "Sea surface temperature",SeaIcon.TEMP,
-        hour.tempC?.let { ltrValue(fmtPoint(it,1)+" °C") } ?: "—") {
+        hour.tempC?.let { ltrValue(fmtPoint(it,1)+" °C") } ?: "—",
+        temperatureTip(hour,env.tempChange,stale,comparison)) {
+        if (!stale && comparison != null && profile != null)
+            Text(profile.title(ar) + if(ar) " • ضمن درجة واحدة من هذه الحرارة مقارنة ببقية رحلاتك" else
+                " • within one degree of this temperature vs other trips",style=MaterialTheme.typography.bodySmall)
         env.tempChange?.let { Text((if(ar)"التغيّر خلال يوم  " else "24 h change  ")+signedChange(it," °C")) }
         env.tempAnomaly?.let { Text((if(ar)"الفرق عن المعتاد  " else "Compared to usual  ")+signedChange(it," °C")) }
     }

@@ -29,6 +29,8 @@ internal fun CoastSnapshot.pressureAt(lat: Double, lon: Double, time: Long): Dou
 
 internal val CoastHour.rougherWave get() = listOfNotNull(waveM, wamM).maxOrNull()
 internal val CoastHour.strongerWind get() = listOfNotNull(windKn, gfsKn).maxOrNull()
+internal val CoastHour.hasBoatInputs get() = waveM != null && wamM != null && windKn != null &&
+    gfsKn != null && gustKn != null && periodS != null && periodS > 0 && currentKmh != null
 
 // A conservative screen for a small open boat. Missing data must never imply calm water.
 internal fun CoastHour.boatRisk(channel: Boolean = false, stale: Boolean = false): BoatRisk {
@@ -41,8 +43,7 @@ internal fun CoastHour.boatRisk(channel: Boolean = false, stale: Boolean = false
             (visibilityM != null && visibilityM < 1000) -> BoatRisk.HIGH
         sea >= 1 || wind >= 15 || gust >= 15 || (currentKmh ?: 0.0) >= 2 * 1.852 ||
             (sea >= .7 && periodS != null && periodS > 0 && periodS <= 4) -> BoatRisk.CAUTION
-        channel || waveM == null || wamM == null || windKn == null || gfsKn == null ||
-            gustKn == null || periodS == null || periodS <= 0 || currentKmh == null -> BoatRisk.UNKNOWN
+        channel || !hasBoatInputs -> BoatRisk.UNKNOWN
         else -> BoatRisk.LOWER
     }
 }

@@ -53,7 +53,7 @@ internal data class CoastSeries(val hours: List<CoastHour>, val windKm: Double, 
     }
 
     // Hourly modeled extrema only. Do not interpolate a minute or infer a chart datum.
-    fun turns(day: LocalDate): List<Pair<CoastHour, Boolean>> = buildList {
+    fun turns(day: LocalDate? = null): List<Pair<CoastHour, Boolean>> = buildList {
         var direction = 0
         var lastChange: CoastHour? = null
         for ((a,b) in hours.zipWithNext()) {
@@ -68,7 +68,7 @@ internal data class CoastSeries(val hours: List<CoastHour>, val windKm: Double, 
             val next = right.compareTo(left)
             // A flat stretch is only a turn if the trend reverses after it.
             val peak = lastChange
-            if (peak != null && next != direction && peak.epoch.adenDate() == day)
+            if (peak != null && next != direction && (day == null || peak.epoch.adenDate() == day))
                 add(peak to (direction > 0))
             direction = next
             lastChange = b

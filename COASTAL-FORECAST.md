@@ -4,7 +4,7 @@
 
 The 15 sites follow the [coastal study](https://github.com/KhaledAhmed90/MarineGPS-Magellan/tree/research/aden-coastal-forecast/research/coastal-forecast). They represent model cells, not routes or fishing destinations. The network queries contain the entire fixed list. On the device, the GPS shortcut compares straight-line distances and shows how far the nearest site is.
 
-The dashboard opens the Arabic or English daily report. Tap a bar, a highlighted window or the previous/next buttons to see one hour. The timeline always runs from midnight on the left to the end of the day on the right. UTC data are joined by hour and displayed in Aden time (UTC+3, AM/PM). Arrows point in the direction of travel with north up. Wind and wave bearings in the details describe the origin, so the app rotates these arrows by 180°. Current bearings already describe the destination.
+The dashboard opens the Arabic or English daily report. Tap a bar, a highlighted window or the previous/next buttons to see one hour. Midnight starts on the right in Arabic and the left in English. UTC data are joined by hour and displayed in Aden time (UTC+3, AM/PM). Arrows point in the direction of travel with north up. Wind and wave bearings in the details describe the origin, so the app rotates these arrows by 180°. Current bearings already describe the destination.
 
 The report shows both knots and km/h (1 kn = 1.852 km/h). Expand **Models & tides** to compare forecasts, inspect the remaining 72-hour trends, see swell and modeled water levels and read speeds in your preferred units.
 
@@ -46,6 +46,16 @@ The report and Sun & moon use the same selected civil date in Aden, independent 
 
 For personal ranking the alternative comparison divides the existing level term equally between hourly trend and daily span. The span difference is the absolute difference divided by the larger span, or zero for equal spans. At least eight earlier dates with spans and complete coverage of the four held-out dates are required. On the same four dates it must beat both the original comparison and the overall rate. A tie leaves the original rule in place. With no span the original comparison is available only if it independently beat the overall rate. These are experimental checks on the user's own records.
 
+## Reading the short assessments
+
+**Tide timing.** The selected site's uninterrupted hourly series can cross midnight. Early, middle and late describe time thirds between adjacent modeled turns. If one boundary is missing, only the known movement is shown. At a high, low or flat interval, the countdown points to the first different hourly sample. Water can turn sooner. The current hour counts from the device clock, other hours from the selected time. No extrapolation across gaps or countdown on stale data. The displayed change in cm/h uses the neighboring readings and can be nonzero near a turn.
+
+**Where to look.** Rising water may allow fish onto the shallows. During falling water watch for bait at the deeper edge. These are general observation cues based on [Victorian Fisheries Authority guidance](https://vfa.vic.gov.au/recreational-fishing/fishing-locations/go-fishing-port-phillip-bay) and the [South Carolina saltwater fishing guide](https://www.dnr.sc.gov/fish/pdf/BeginnerguidetoSWfishing.pdf#page=44). The app cannot locate actual schools, assess coastal access or establish safe depths. Warnings, high risk, missing marine inputs, incomplete daylight, old forecasts and the channel suppress spot recommendations. At caution level only observation from a dry, safe position on land is suggested.
+
+**Wind and current.** The cards describe casting and bait control. Wind uses the stronger model with separate gusts. The app labels wind below 10 kn light and 10 to below 15 kn moderate, subject to gusts and the existing higher warning thresholds. Current descriptions use the same 1 and 2 kn steps as jig guidance. Always read the combined boat warning first.
+
+**Pressure and temperature.** A pressure trend alone does not establish feeding. When learning is enabled, the optional comparison uses the selected area's species, method and depth group on earlier dates. It compares the same pressure band against other bands, or temperature within 1 °C against other temperatures. Each side requires three distinct fishing dates. The comparison uses total fish per total hour, including zero catches. Rates within 10% of the comparison group are labeled similar. When both rates are zero or data are insufficient the card describes conditions only. These display conventions are experimental, separate from personal trip ranking.
+
 ## Forecast details
 
 - IFS and GFS are wind forecasts. MFWAM and ECMWF WAM give significant wave height. Agreement does not establish measurement accuracy.
@@ -55,6 +65,10 @@ For personal ranking the alternative comparison divides the existing level term 
 Data from [Open-Meteo](https://open-meteo.com/en/licence), ECMWF, NOAA/NCEP, Météo-France and Copernicus Marine. The app converts times and units and derives turning points and relative rankings. Check [terms](https://open-meteo.com/en/terms) and weighted request limits before wider rollout. Public endpoints are for non-commercial use.
 
 ## Preview checks
+
+- Switch language independently of the phone. Tap the first and last bars and level points. Check AM/PM, both wind units and geographical arrows on a narrow screen.
+- Check rising, falling and flat water near midnight. Verify that a selected future hour uses its own reference time. A missing sample must break the countdown.
+- Toggle the local warning. Verify the location suggestion disappears while raw readings and the historical calendar remain.
 
 - Select 11 PM followed by midnight. Confirm the weekday and both dates advance together in the header and Sun & moon. In airplane mode with an empty cache, confirm the calendar still appears without current estimates.
 - Tap the level curve in Arabic and English. Compare its selected hour with the fishing and boat charts. Switch sites, check partial days, and compare high and low water with the technical panel.

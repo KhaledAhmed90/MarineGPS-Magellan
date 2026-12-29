@@ -84,7 +84,7 @@ internal fun niceScale(max:Double):Double {if(!max.isFinite()||max<=0)return 0.0
  val points by remember(t.id){dao.points(t.id)}.collectAsState(initial=emptyList())
  Text(tr("Distance: ")+ltrValue(distanceLabel(t.meters,unit)),style=MaterialTheme.typography.headlineSmall)
  Text(tr("Recorded time: ")+ltrValue(routeDuration(t.activeMillis)))
- Text(tr("Average: ")+ltrValue(speedLabel(if(t.activeMillis>0)t.meters/t.activeMillis*1000 else 0.0,speedUnit))+" • "+tr("Max: ")+ltrValue(speedLabel(t.maxSpeed,speedUnit)))
+ Text(tr("Average: ")+localizedSpeed(if(t.activeMillis>0)t.meters/t.activeMillis*1000 else 0.0,speedUnit,LocalArabic.current)+" • "+tr("Max: ")+localizedSpeed(t.maxSpeed,speedUnit,LocalArabic.current))
  Text(tr("Points: ")+points.size)
  val color=MaterialTheme.colorScheme.primary
  val ink=MaterialTheme.colorScheme.onSurface

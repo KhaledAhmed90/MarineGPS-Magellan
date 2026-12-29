@@ -24,7 +24,8 @@ internal fun usableBearing(m:TargetMetrics,accuracy:Float?,saved:Float?):Double?
  val uncertainty=accuracy.toDouble()+(saved?.takeIf{it.isFinite()&&it>=0}?:0f)
  return m.bearing?.takeIf{m.meters>max(10.0,uncertainty)}
 }
-internal fun speedLabel(mps:Double,unit:String)=fmtPoint(mps*when(unit){"kn"->3600.0/1852;"km/h"->3.6;else->1.0},1)+" "+unit
+internal fun speedNumber(mps:Double,unit:String)=fmtPoint(mps*when(unit){"kn"->3600.0/1852;"km/h"->3.6;else->1.0},1)
+internal fun speedLabel(mps:Double,unit:String)=speedNumber(mps,unit)+" "+unit
 internal fun courseReason(speed:Double?,bearing:Double?,accuracy:Double?):String? = when {speed==null||!speed.isFinite()->"Speed unavailable";speed<0.5->"Moving too slowly";bearing==null||!bearing.isFinite()->"GPS course unavailable";accuracy!=null&&(!accuracy.isFinite()||accuracy<0||accuracy>30)->"GPS course accuracy low";else->null}
 internal fun etaSeconds(m:Double,speed:Double?,course:Double?,bearing:Double?):Double? {
  if(!m.isFinite()||m<0||speed==null||course==null||bearing==null||!course.isFinite()||!bearing.isFinite()||!speed.isFinite()||speed<0.5)return null
@@ -86,11 +87,11 @@ internal fun etaSeconds(m:Double,speed:Double?,course:Double?,bearing:Double?):D
  item{Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
  Text(tr("Distance: ")+(m?.let{ltrValue(distanceLabel(it.meters,unit))}?:"—"),style=MaterialTheme.typography.headlineSmall)
  Text(tr("Bearing true: ")+(bearing?.let{ltrValue(fmtPoint(it,1)+"°")}?:"—"))
- Text("SOG: "+(speed?.let{ltrValue(speedLabel(it,speedUnit))}?:"—"))
+ Text(tr("SOG: ")+(speed?.let{localizedSpeed(it,speedUnit,LocalArabic.current)}?:"—"))
  Text(tr("Phone heading true: ")+(heading?.let{ltrValue(fmtPoint(it,1)+"°")}?:"—"))
  if(headingUp)Text(tr("Compass: ")+tr(headingInfo.status),style=MaterialTheme.typography.bodySmall)
  GpsReading(s,fix)
- Text("COG true: "+(course?.let{fmtPoint(it,1)+"°"}?:("— ("+tr(reason.orEmpty())+")")))
+ Text(tr("COG true: ")+(course?.let{fmtPoint(it,1)+"°"}?:("— ("+tr(reason.orEmpty())+")")))
  Text(tr("ETA (current closing speed): ")+(eta?.let{fmtPoint(it/60,1)+" min"}?:"—"))
 
 

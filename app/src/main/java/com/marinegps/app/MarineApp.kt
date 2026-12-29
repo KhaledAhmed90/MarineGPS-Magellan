@@ -139,7 +139,8 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  var appearance by remember{mutableStateOf(prefs.getString("appearance","System")?:"System")}
  var format by remember{mutableStateOf(prefs.getString("coordinates","DD")?:"DD")}
  val dark=when(appearance){"Dark"->true;"Light"->false;else->isSystemInDarkTheme()}
- CompositionLocalProvider(LocalCoastSnapshot provides forecast.snapshot, LocalFishingSite provides forecast.site, LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
+ val direction = if(arabic) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+ CompositionLocalProvider(LocalCoastSnapshot provides forecast.snapshot, LocalFishingSite provides forecast.site, LocalArabic provides arabic,androidx.compose.ui.platform.LocalLayoutDirection provides direction){
  MaterialTheme(colorScheme=if(dark) MarineNight else MarineDay){
  MarineWindowBars(day = !dark)
  val warning=coastWarning(forecast,arabic)
@@ -156,12 +157,15 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
          if (history.current == AppPage.FORECAST) goBack()
      }
      Dialog(onDismissRequest=::closeForecast,properties=DialogProperties(usePlatformDefaultWidth=false, decorFitsSystemWindows=dark)){
-         MarineWindowBars(day = !dark)
-         Surface(Modifier.fillMaxSize()){
-             Column(Modifier.safeDrawingPadding().padding(horizontal=16.dp)){
-                 CoastScreen(forecast,coast,units,navFix,::closeForecast) {
-                     closeForecast()
-                     if (history.current != AppPage.FISHING) open(AppPage.FISHING)
+         // A dialog has its own Android window. Keep the in-app language even on an English phone.
+         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides direction) {
+             MarineWindowBars(day = !dark)
+             Surface(Modifier.fillMaxSize()){
+                 Column(Modifier.safeDrawingPadding().padding(horizontal=16.dp)){
+                     CoastScreen(forecast,coast,units,navFix,::closeForecast) {
+                         closeForecast()
+                         if (history.current != AppPage.FISHING) open(AppPage.FISHING)
+                     }
                  }
              }
          }
@@ -243,7 +247,7 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  val loc=s.location
  val fix=currentFix(s)
  val fresh=fix!=null
- val speed=if(fresh&&loc!!.hasSpeed())number(loc.speed.toDouble()*when(units){"kn"->3600.0/1852;"km/h"->3.6;else->1.0})+" "+units else "—"
+ val speed=if(fresh&&loc!!.hasSpeed())localizedSpeed(loc.speed.toDouble(),units,LocalArabic.current) else "—"
  LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp),contentPadding=PaddingValues(bottom=16.dp)){
  item{GpsReading(s,fix)}
  item{CoastSummary(forecast,openCoast)}

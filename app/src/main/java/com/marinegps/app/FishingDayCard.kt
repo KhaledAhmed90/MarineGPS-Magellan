@@ -14,12 +14,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -97,13 +95,13 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     val nowChoose by rememberUpdatedState(choose)
     val slots by rememberUpdatedState(chart.slots)
     Canvas(Modifier.fillMaxWidth().height(46.dp).semantics { contentDescription = "$title · $note" }
-        .pointerInput(Unit){ detectTapGestures { tap ->
-            val n=((tap.x/size.width)*24).toInt().coerceIn(0,23)
+        .pointerInput(ar){ detectTapGestures { tap ->
+            val n=chartHour(tap.x / size.width,ar)
             nowChoose(slots[n].epoch)
         } }) {
         val step=size.width/24
         chart.slots.forEachIndexed { i,s ->
-            val x=(i+.5f)*step
+            val x=hourFraction(i+.5f,ar)*size.width
             val align=s.combined
             val ease=s.sea?.ease ?: .5f
             val (tint,value)=when(index) {
@@ -121,7 +119,7 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
                 }
             }
             val h=(size.height-10.dp.toPx())*(.10f+.9f*value)
-            if (i%6==0) drawLine(grey,Offset(i*step,1f),Offset(i*step,size.height-5.dp.toPx()),1f)
+            if (i%6==0) drawLine(grey,Offset(hourFraction(i.toFloat(),ar)*size.width,1f),Offset(hourFraction(i.toFloat(),ar)*size.width,size.height-5.dp.toPx()),1f)
             if (i==cursor) drawRoundRect(ink.copy(alpha=.14f), Offset(x-.49f*step,0f),
                 Size(.98f*step,size.height),CornerRadius(4.dp.toPx()))
             drawRoundRect(tint,Offset(x-step*.36f,size.height-6.dp.toPx()-h),
@@ -133,17 +131,16 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
             val start=(pick.start-dayStart)/3600f
             val duration=(pick.end-pick.start)/3600f
             drawRoundRect(if(pick.risk==BoatRisk.LOWER)green else amber,
-                Offset(step*start,size.height-6.dp.toPx()),Size(step*duration,2.5.dp.toPx()),CornerRadius(1.dp.toPx()))
+                Offset(step*(if(ar)24f-start-duration else start),size.height-6.dp.toPx()),Size(step*duration,2.5.dp.toPx()),CornerRadius(1.dp.toPx()))
         }
     }
 }
 
 @Composable internal fun DayHourAxis() {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth()) {
-            listOf("12 AM","6 AM","12 PM","6 PM").forEach {
-                Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-            }
+    Row(Modifier.fillMaxWidth()) {
+        listOf("12 AM","6 AM","12 PM","6 PM").forEach {
+            Text(ltrValue(it), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                textAlign = if (LocalArabic.current) TextAlign.Right else TextAlign.Left)
         }
     }
 }
@@ -183,7 +180,7 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
 
 @Composable internal fun FishingDayCard(
     chart:TripPlan, time:ReportTime, now:Long, channel:Boolean, stale:Boolean,
-    warning:Boolean, buffer:Int, choose:(Long)->Unit
+    warning:Boolean, buffer:Int, boat: Tip?, choose:(Long)->Unit
 ) {
     val ar=LocalArabic.current
     fun l(a:String,b:String)=if(ar)a else b
@@ -208,15 +205,13 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),
         colors=CardDefaults.cardColors(containerColor=reportColor)) {
         Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            if (boat != null) TipLine(boat)
             selected.moon?.let {
                 Text(it.label(ar)+" · "+ltrValue(it.start.clock()+" – "+it.end.clock()),
                     style=MaterialTheme.typography.labelMedium)
             }
             selected.personal?.let {
                 Text(l("مقارنة بمعدلك في سجلك  ","Relative to your catch rate  ")+ltrValue(fmtPoint(it,1)+"×"))
-            }
-            selected.sea?.let { slot ->
-                Text(slot.risk.title(ar),style=MaterialTheme.typography.labelMedium,color=slot.risk.tint())
             }
             if (selected.moon!=null || selected.sea!=null) HorizontalDivider()
             Text(l("تقرير الصيد • ","Fishing • ")+dayCaption(time.day,now.adenDate(),ar),color=color,

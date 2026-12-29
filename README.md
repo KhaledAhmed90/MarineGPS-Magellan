@@ -2,7 +2,9 @@
 
 Offline marine navigation for Android 8.0 and later. The Arabic and English interfaces cover GPS fixes, waypoints, routes, TrackBack, track recording, anchor monitoring, and fishing tools.
 
-## 1.1.0 coastal preview 7
+## 1.1.0 coastal preview 8
+
+The sea cards lead with a short assessment for the selected hour, followed by the measurements. Arabic charts, hour taps and speed units follow right-to-left reading order. Compass arrows keep their geographic direction. The tide card gives shore and baitfish observation tips, early/middle/late stages, approximate times to the next change, and the separate surface current. The pressure and temperature cards can compare your own timed trips when learning is enabled.
 
 **Sea & fishing** shows the selected Aden hour, weekday and Gregorian date with the Umm al-Qura Hijri date underneath. Both calendars match **Sun & moon** offline. Local moon sightings may differ. On tall screens the time stays visible while scrolling. Chart taps and the previous and next buttons change the same hour.
 

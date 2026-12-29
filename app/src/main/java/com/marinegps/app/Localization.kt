@@ -236,6 +236,15 @@ internal fun appArabic(c:android.content.Context):Boolean {val v=c.getSharedPref
 @Composable internal fun tr(s:String):String=translateText(s,LocalArabic.current)
 
 internal fun ltrValue(s:String)="\u2066"+s+"\u2069"
+
+// Keep each quantity together, even next to another decimal, a sign, or a separator.
+// RLM also fixes the paragraph base direction if it starts with an isolated number.
+internal fun quantity(value: String, unit: String, ar: Boolean): String =
+    if (ar) "\u200F\u2067" + ltrValue(value) + "\u00A0" + translateText(unit,true) + "\u2069"
+    else ltrValue("$value\u00A0$unit")
+
+internal fun localizedSpeed(mps: Double, unit: String, ar: Boolean): String =
+    quantity(speedNumber(mps,unit),unit,ar)
 @Composable internal fun localDate(ms:Long):String {
  val date=java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM,if(LocalArabic.current)java.util.Locale("ar") else java.util.Locale.ENGLISH)
  val time=java.text.SimpleDateFormat("h:mm a",java.util.Locale.US)

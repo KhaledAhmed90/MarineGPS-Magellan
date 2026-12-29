@@ -34,6 +34,11 @@ internal fun reportTime(now: Long, chosen: Long, hours: List<CoastHour>): Report
     return ReportTime(epoch, days, hours.indexOfFirst { it.epoch == epoch })
 }
 
+// The chronological axis follows the app language. Compass bearings stay geographic.
+internal fun hourFraction(hour: Float, ar: Boolean) = (if (ar) 24f - hour else hour) / 24f
+internal fun chartHour(xFraction: Float, ar: Boolean) =
+    ((if (ar) 1f - xFraction else xFraction) * 24).toInt().coerceIn(0,23)
+
 // Keep each line isolated so Arabic layout never reverses AM/PM or the ISO date.
 internal fun Long.adenLines() = ltrValue(clock()) + "\n" + ltrValue(adenDate().toString())
 

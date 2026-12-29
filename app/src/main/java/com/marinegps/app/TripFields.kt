@@ -2,6 +2,9 @@ package com.marinegps.app
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
+import java.util.Locale
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +23,15 @@ import java.time.LocalDate
 ) {
     val ar=LocalArabic.current
     val context=LocalContext.current
+    val pickerContext = remember(context,ar) {
+        val locale = if (ar) Locale("ar","YE") else Locale.ENGLISH
+        ContextThemeWrapper(context, android.R.style.Theme_Material_NoActionBar).apply {
+            applyOverrideConfiguration(Configuration().apply {
+                setLocale(locale)
+                setLayoutDirection(locale)
+            })
+        }
+    }
     val selected=LocalFishingSite.current
     fun l(a:String,e:String)=if(ar)a else e
     var menu by remember { mutableStateOf(false) }
@@ -45,13 +57,13 @@ import java.time.LocalDate
         Text(l("وقت الصيد بتوقيت عدن","Fishing time in Aden"),style=MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             OutlinedButton(onClick={
-                DatePickerDialog(context,{_,y,m,d->changeTime(preserveDateChange(time,LocalDate.of(y,m+1,d)))},
+                DatePickerDialog(pickerContext,{_,y,m,d->changeTime(preserveDateChange(time,LocalDate.of(y,m+1,d)))},
                     day.year,day.monthValue-1,day.dayOfMonth).show()
             },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=4.dp)) {
                 Text(ltrValue(day.toString()))
             }
             OutlinedButton(onClick={
-                TimePickerDialog(context,{_,h,m->changeTime(adenTripTime(day,h,m))},local.hour,local.minute,false).show()
+                TimePickerDialog(pickerContext,{_,h,m->changeTime(adenTripTime(day,h,m))},local.hour,local.minute,false).show()
             },modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=4.dp)){
                 Text(ltrValue(time.clock()))
             }
@@ -113,7 +125,10 @@ import java.time.LocalDate
         Text(if(details) l("إخفاء الظروف","Hide conditions") else l("ظروف وقت الصيد","Conditions when fishing"))
     }
     if (!details) return
-    fun num(k:String,u:String,n:Int=1)=info.optional(k)?.let { ltrValue(fmtPoint(it,n)+" "+u) } ?: "—"
+    fun num(k:String,u:String,n:Int=1)=info.optional(k)?.let {
+        if (u == "kn" || u == "km/h") quantity(fmtPoint(it,n),u,ar)
+        else ltrValue(fmtPoint(it,n)+" "+u)
+    } ?: "—"
     val date = time.adenDate()
     date.hijriLabel(ar)?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     folkTide(date.hijriDay())?.let { Text(l("تقويم خليجي شعبي • ","Gulf tradition • ") + it.label(ar)) }
