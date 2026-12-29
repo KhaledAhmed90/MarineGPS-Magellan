@@ -8,7 +8,15 @@ The build workflow assembles and tests the release, then runs a clean second bui
 - Check successful v2 signature verification, a single signer, and certificate SHA-256 `8280d01969ce8128fdb5940eea83010ec69385e9fdb6dc6ecfdeed07974106c9`.
 - Check the expected application ID, release version, icon and non-debuggable manifest, INTERNET and ACCESS_NETWORK_STATE for optional forecasts, cleartext disabled and zero failures, errors or skipped tests in all release XML reports.
 
-Feature branches run unit tests and build an isolated debug preview (`com.marinegps.app.preview`) with a disposable debug signature. This keeps the installed release and its local navigation data intact. The production signing and reproducibility checks remain on the release build path.
+## Preview updates
+
+The `feature/offline-coastal-forecast` branch in `KhaledAhmed90/MarineGPS-Magellan` publishes a standalone `MarineGPS-preview.apk` after the tests pass. It updates local previews 7 and 8 in place. Keep the application ID `com.marinegps.app.preview` and increment `versionCode` for each new preview. A build signed with an earlier disposable CI key cannot be updated with this certificate.
+
+- Build with `-PunsignedPreview=true` on the test runner. The short-lived `signing-input` artifact is unsigned. Only install the final APK.
+- The signing job runs on a separate runner without checkout or Gradle. Keep the `marinegps-preview` environment restricted to the exact branch above. Its only secret, `MARINE_PREVIEW_KEYSTORE_BASE64`, holds the base64-encoded local preview keystore. Never commit the keystore or use the production key for previews.
+- The job checks the debug package and requires one signer with SHA-256 certificate fingerprint `f820f5e7c127c471f556f46e81b4c7fb52c8865af89f61a26d8058aeecc1b8bd`. Missing or mismatched signing material prevents publication. For a compatible local build, set `MARINE_KEYSTORE_PATH` to the original preview keystore and run `:app:assembleDebug` without the unsigned flag.
+
+Other feature branches and forks keep disposable debug signatures. Release signing and reproducibility checks run separately.
 
 ## Evidence
 

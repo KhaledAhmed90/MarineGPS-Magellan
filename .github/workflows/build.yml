@@ -9,8 +9,14 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    env:
+      SIGN_UPDATE: ${{ github.repository_id == '1510105033' && github.ref == 'refs/heads/feature/offline-coastal-forecast' }}
+    outputs:
+      signing_input: ${{ steps.stage.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
@@ -21,7 +27,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
         with:
           gradle-version: '8.9'
-      - name: Test and build preview with a temporary signing key
+      - name: Test and build unsigned update
+        if: env.SIGN_UPDATE == 'true'
+        run: |
+          gradle :app:testReleaseUnitTest :app:assembleDebug -PunsignedPreview=true --max-workers=2
+          cp app/build/outputs/apk/debug/app-debug-unsigned.apk unsigned.bin
+      - name: Test and build disposable preview for other branches and forks
+        if: env.SIGN_UPDATE != 'true'
         env:
           MARINE_KEYSTORE_PATH: ${{ runner.temp }}/marinegps-preview.keystore
         run: |
@@ -32,17 +44,86 @@ jobs:
       - name: Check separate preview identity and forecast permissions
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
+          if [[ "$SIGN_UPDATE" == true ]]; then
+            apk=unsigned.bin
+          else
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
+          fi
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > preview.txt
           grep -F "package: name='com.marinegps.app.preview'" preview.txt
           grep -F android.permission.INTERNET preview.txt
           grep -F android.permission.ACCESS_NETWORK_STATE preview.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Upload disposable preview
+        if: env.SIGN_UPDATE != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: MarineGPS-preview
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/test-results/testReleaseUnitTest/*.xml
+      - name: Upload test reports
+        if: env.SIGN_UPDATE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: MarineGPS-preview-tests
+          path: app/build/test-results/testReleaseUnitTest/*.xml
+          if-no-files-found: error
+      - name: Pass unsigned build to the signing runner
+        id: stage
+        if: env.SIGN_UPDATE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signing-input
+          path: unsigned.bin
+          retention-days: 1
+          if-no-files-found: error
+  sign-preview:
+    needs: preview
+    if: github.repository_id == '1510105033' && github.ref == 'refs/heads/feature/offline-coastal-forecast'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    environment:
+      name: marinegps-preview
+      deployment: false
+    steps:
+      # No checkout, project code or Gradle on the runner with the preview key.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.preview.outputs.signing_input }}
+          merge-multiple: true
+      - name: Check preview package before signing
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging unsigned.bin > preview.txt
+          grep -F "package: name='com.marinegps.app.preview'" preview.txt
+          grep -Fx 'application-debuggable' preview.txt
+          "$tools/zipalign" -c 4 unsigned.bin
+      - name: Sign only with the local preview certificate
+        env:
+          PREVIEW_KEY: ${{ secrets.MARINE_PREVIEW_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          : "${PREVIEW_KEY:?Missing preview signing key}"
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/preview.XXXXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$PREVIEW_KEY" | base64 --decode > "$key"
+          unset PREVIEW_KEY
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          apk=MarineGPS-preview.apk
+          "$signer" sign --ks "$key" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --out "$apk" unsigned.bin
+          "$signer" verify --verbose --print-certs "$apk" > certificate.txt
+          grep -Fx 'Number of signers: 1' certificate.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: f820f5e7c127c471f556f46e81b4c7fb52c8865af89f61a26d8058aeecc1b8bd' certificate.txt
+          sha256sum "$apk"
+      - name: Upload installable update
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: MarineGPS-preview.apk
+          archive: false
+          if-no-files-found: error
   build:
     if: "!startsWith(github.ref, 'refs/heads/feature/')"
     runs-on: ubuntu-24.04

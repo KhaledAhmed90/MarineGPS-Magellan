@@ -3,7 +3,7 @@ android {
  namespace = "com.marinegps.app"
  compileSdk = 35
  buildToolsVersion = "35.0.0"
- defaultConfig { applicationId = "com.marinegps.app"; minSdk = 26; targetSdk = 35; versionCode = 35; versionName = "1.1.0-dev8" }
+ defaultConfig { applicationId = "com.marinegps.app"; minSdk = 26; targetSdk = 35; versionCode = 36; versionName = "1.1.0-dev9" }
  signingConfigs {
   getByName("debug") {
    storeFile = file(System.getenv("MARINE_KEYSTORE_PATH") ?: "${System.getProperty("user.home")}/.android/debug.keystore")
@@ -16,7 +16,8 @@ android {
   getByName("debug") {
    applicationIdSuffix = ".preview"
    versionNameSuffix = "-preview"
-   signingConfig = signingConfigs.getByName("debug")
+   // The protected preview job signs the unsigned APK on a separate runner.
+   signingConfig = if (providers.gradleProperty("unsignedPreview").orNull == "true") null else signingConfigs.getByName("debug")
   }
   getByName("release") { signingConfig = signingConfigs.getByName("debug"); isDebuggable = false; isMinifyEnabled = false }
  }
