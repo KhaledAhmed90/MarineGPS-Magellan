@@ -21,10 +21,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
         with:
           gradle-version: '8.9'
-      - run: gradle :app:testReleaseUnitTest :app:assembleDebug --max-workers=2
+      - name: Test and build preview with a temporary signing key
+        env:
+          MARINE_KEYSTORE_PATH: ${{ runner.temp }}/marinegps-preview.keystore
+        run: |
+          keytool -genkeypair -keystore "$MARINE_KEYSTORE_PATH" -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          gradle :app:testReleaseUnitTest :app:assembleDebug --max-workers=2
       - name: Check separate preview identity and forecast permissions
         run: |
           apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > preview.txt
           grep -F "package: name='com.marinegps.app.preview'" preview.txt
           grep -F android.permission.INTERNET preview.txt
