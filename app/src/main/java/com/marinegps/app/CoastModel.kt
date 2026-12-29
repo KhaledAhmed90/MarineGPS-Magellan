@@ -85,6 +85,12 @@ internal suspend fun updateCoast(
     cache.save(payload, clock())
 }
 
+internal fun ConnectivityManager?.hasInternet(): Boolean = runCatching {
+    val caps = this?.getNetworkCapabilities(activeNetwork)
+    caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}.getOrDefault(false)
+
 internal class CoastModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("coast_settings", 0)
     private val fishing = app.getSharedPreferences("marine_fishing",0)
@@ -117,11 +123,7 @@ internal class CoastModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun connected(): Boolean = runCatching {
-        val caps = connectivity?.getNetworkCapabilities(connectivity.activeNetwork)
-        caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }.getOrDefault(false)
+    private fun connected() = connectivity.hasInternet()
 
     private fun networkChanged() {
         viewModelScope.launch {

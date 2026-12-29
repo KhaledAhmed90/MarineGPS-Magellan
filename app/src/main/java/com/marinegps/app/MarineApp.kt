@@ -191,6 +191,7 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  Text((if(page==AppPage.NAVIGATION)"Navigation" else labels[tab]).let{tr(it)}+" • "+tr("Native GNSS"),color=MaterialTheme.colorScheme.primary)
  Spacer(Modifier.height(if(tab==4)4.dp else 12.dp))
  }
+ PreviewUpdateBanner(history.current)
  if (target != null && (page == AppPage.WAYPOINTS || page == AppPage.TOOLS)) {
      TextButton(onClick={open(AppPage.NAVIGATION)}) {
          Text((if (arabic) "متابعة الملاحة إلى " else "Resume navigation to ") + target.name, maxLines=1)
@@ -228,6 +229,7 @@ private val wreckSaver = listSaver<Waypoint?, Any>(
  item{CompactSetting("Speed units",listOf("kn","km/h","m/s"),units,{units=it;prefs.edit().putString("speed",it).apply()})}
  item{CompactSetting("Distance units",listOf("NM","km","mi"),distance,{distance=it;prefs.edit().putString("distance",it).apply()})}
  item{CoastSetting(forecast.auto,coast::setAuto)}
+ item{PreviewUpdateSettings()}
  item{CompactSetting("Appearance",listOf("System","Light","Dark"),appearance,{appearance=it;prefs.edit().putString("appearance",it).apply()})}
  item{CompactSetting("Coordinate format",listOf("DD","DDM","DMS"),format,{format=it;prefs.edit().putString("coordinates",it).apply()})}
  item{Button(onClick=request){Text(tr("Location permission"))}}

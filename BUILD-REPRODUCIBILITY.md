@@ -18,6 +18,10 @@ The `feature/offline-coastal-forecast` branch in `KhaledAhmed90/MarineGPS-Magell
 
 Other feature branches and forks keep disposable debug signatures. Release signing and reproducibility checks run separately.
 
+Starting with preview 10, a separate job publishes the verified APK as a GitHub prerelease for each new version code. It has no checkout or signing key. Keep the tag `preview-<versionCode>`, title `Marine GPS Preview <N>` (from `-devN-preview`), and asset `MarineGPS-preview.apk` in sync with the in-app checker. Do not replace an existing build. Increment both numbers to publish an update. The checker reads the ten most recent releases and ignores drafts, stable releases and older codes.
+
+To check the update path on a phone, install a previous updater-enabled preview, open it online, and choose Update now. Check the Android prompt, then verify the new code and the existing waypoints and catch log. Repeat the launch offline. The app must remain usable without an update prompt for an unavailable download.
+
 ## Evidence
 
 RC2 run 46067353553 showed identical decompressed entries but different signing blocks. The build now sets `dependenciesInfo.includeInApk = false` without changing the signing key. RC5 run 49659994914 and RC6 run 51547134466 each produced identical release APKs across both builds. RC6 APK SHA-256 was `c5e3b8c345f9b181ca431f2806ffec07e024adc84d697cf5fc9810ac38495015`.

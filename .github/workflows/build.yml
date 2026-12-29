@@ -82,6 +82,9 @@ jobs:
     if: github.repository_id == '1510105033' && github.ref == 'refs/heads/feature/offline-coastal-forecast'
     runs-on: ubuntu-24.04
     permissions: {}
+    outputs:
+      apk_id: ${{ steps.signed.outputs.artifact-id }}
+      sha256: ${{ steps.signed.outputs.artifact-digest }}
     environment:
       name: marinegps-preview
       deployment: false
@@ -98,6 +101,7 @@ jobs:
           "$tools/aapt" dump badging unsigned.bin > preview.txt
           grep -F "package: name='com.marinegps.app.preview'" preview.txt
           grep -Fx 'application-debuggable' preview.txt
+          grep -F android.permission.REQUEST_INSTALL_PACKAGES preview.txt
           "$tools/zipalign" -c 4 unsigned.bin
       - name: Sign only with the local preview certificate
         env:
@@ -119,11 +123,52 @@ jobs:
           grep -Fx 'Signer #1 certificate SHA-256 digest: f820f5e7c127c471f556f46e81b4c7fb52c8865af89f61a26d8058aeecc1b8bd' certificate.txt
           sha256sum "$apk"
       - name: Upload installable update
+        id: signed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           path: MarineGPS-preview.apk
           archive: false
           if-no-files-found: error
+  publish-preview:
+    needs: sign-preview
+    if: github.repository_id == '1510105033' && github.ref == 'refs/heads/feature/offline-coastal-forecast'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.sign-preview.outputs.apk_id }}
+          merge-multiple: true
+      - name: Read the version from the verified signing job output
+        id: info
+        env:
+          EXPECTED: ${{ needs.sign-preview.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          apk=MarineGPS-preview.apk
+          test -n "$EXPECTED"
+          echo "$EXPECTED  $apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > package.txt
+          pattern="^package: name='com[.]marinegps[.]app[.]preview' versionCode='([1-9][0-9]*)' versionName='[0-9.]+-dev([1-9][0-9]*)-preview'"
+          [[ "$(head -1 package.txt)" =~ $pattern ]]
+          echo "tag=preview-${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "number=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+      - name: Publish a public prerelease once per Android version code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.info.outputs.tag }}
+          NUMBER: ${{ steps.info.outputs.number }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            echo "Already published $TAG. Increment versionCode for another update."
+            exit 0
+          fi
+          gh release create "$TAG" MarineGPS-preview.apk --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Marine GPS Preview $NUMBER" \
+            --notes "نسخة تجريبية موقّعة لتحديث Marine GPS Preview. احتفظ بالتطبيق المثبّت وبياناته."
   build:
     if: "!startsWith(github.ref, 'refs/heads/feature/')"
     runs-on: ubuntu-24.04
@@ -189,6 +234,7 @@ jobs:
           grep -F android.permission.ACCESS_NETWORK_STATE permissions.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/release/app-release.apk > apk-info.txt
           if grep -Fq application-debuggable apk-info.txt; then exit 1; fi
+          if grep -Fq android.permission.REQUEST_INSTALL_PACKAGES permissions.txt; then exit 1; fi
       - name: Compare independent clean release builds
         run: |
           set -euo pipefail
