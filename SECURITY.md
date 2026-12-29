@@ -1,5 +1,7 @@
 # Security and privacy
 
+Save to Google Drive prepares a dated JSON file containing only the selected waypoints and their metadata, including coordinates and notes. The app grants the Drive Android app temporary read access to that file. The user chooses the account and folder and confirms saving in Drive. Marine GPS has no access to the Drive account, upload status, or other Drive files. If Drive cannot open, the user can pick a destination with Android's file picker. Keep backups in a private folder. On restore, review the counts before importing. Existing waypoints with the same name and coordinates are retained.
+
 The signed preview checks the public GitHub Releases list over HTTPS on foreground entry. This check can be disabled separately in Settings. No account token, installation ID, coordinates, or navigation data is sent. GitHub sees normal network metadata. A user action starts the APK download. Only the project's preview assets and HTTPS redirects to GitHub's release storage are allowed.
 
 The app checks the download size, SHA-256, preview package, increasing Android version code, and pinned signing certificate before handing a read-only file URI to Android. Only the preview requests permission to open the installer. Android requires user confirmation. The preview key stays out of the build and publishing jobs. Restrict write access to the signing branch and review workflow changes.

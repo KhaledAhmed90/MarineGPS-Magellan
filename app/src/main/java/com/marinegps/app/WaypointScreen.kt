@@ -92,6 +92,7 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  val scope=rememberCoroutineScope()
  var selection by remember{mutableStateOf(setOf<Long>())}
  var managing by rememberSaveable{mutableStateOf(false)}
+ val drive = rememberWaypointSaver()
  var actionsMenu by remember{mutableStateOf(false)}
  val listState=rememberLazyListState()
  var bulkDelete by remember{mutableStateOf(false)}
@@ -135,7 +136,7 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  DropdownMenu(actionsMenu,{actionsMenu=false}){
  DropdownMenuItem(text={Text(tr("Save GPS"))},enabled=fix!=null&&!busy,onClick={actionsMenu=false;create(true)})
  DropdownMenuItem(text={Text(tr("Add manually"))},enabled=!busy,onClick={actionsMenu=false;create(false)})
- DropdownMenuItem(text={Text(tr("Import locations"))},onClick={actionsMenu=false;importData()})
+ DropdownMenuItem(text={Text(if(LocalArabic.current)"استيراد المواقع واستعادتها" else "Import and restore waypoints")},onClick={actionsMenu=false;importData()})
  DropdownMenuItem(text={Text(tr(if(managing)"Exit management" else "Manage locations"))},onClick={actionsMenu=false;managing=!managing;selection=emptySet();expanded=null})
  if(tools!=null)DropdownMenuItem(text={Text(tr("Marine & fishing tools"))},onClick={actionsMenu=false;tools()})
  if(routes!=null)DropdownMenuItem(text={Text(tr("Routes & TrackBack"))},onClick={actionsMenu=false;routes()})
@@ -158,7 +159,9 @@ internal fun fmtPoint(v:Double,n:Int)=String.format(Locale.US,"%."+n+"f",v)
  if(fix==null&&(order==WaypointOrder.NEAREST.name||order==WaypointOrder.FARTHEST.name))Text(tr("Distance sorting waits for GPS; showing newest first"),style=MaterialTheme.typography.bodySmall)
  if(managing){
  Row{TextButton(onClick={selection=filtered.map{it.id}.toSet()}){Text(tr("Select all"))};TextButton(onClick={selection=emptySet();managing=false}){Text(tr("Close"))}}
- if(picked.isNotEmpty())SelectionActions(TransferData(picked.map{TransferPoint(it.name,it.latitude,it.longitude,it.notes,it.createdAt,it.category,it.accuracy)},emptyList()),{bulkDelete=true})
+ if(picked.isNotEmpty())SelectionActions(TransferData(picked.map{TransferPoint(it.name,it.latitude,it.longitude,it.notes,it.createdAt,it.category,it.accuracy)},emptyList()),{bulkDelete=true}) {
+     DriveBackupButton(enabled = !busy && !drive.busy) { drive.save(picked) }
+ }
  }
  LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=listState,verticalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(bottom=8.dp)){
  if(ranked.isEmpty())item{Text(tr("No matching waypoints"))}

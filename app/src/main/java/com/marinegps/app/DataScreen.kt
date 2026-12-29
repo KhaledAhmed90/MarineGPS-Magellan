@@ -50,6 +50,7 @@ import androidx.room.withTransaction
  Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
  TextButton(onClick=back){Text(tr("Back"))}
  Text(tr("Data management"),style=MaterialTheme.typography.headlineSmall)
+ WaypointBackupCard(wd, waypoints, busy)
  Text(tr("Offline • Existing data is retained"))
  for(ext in listOf("gpx","kml","csv","json"))OutlinedButton(enabled=!busy,onClick={export(ext)},modifier=Modifier.fillMaxWidth()){Text(tr("Export")+" "+ext.uppercase())}
  Button(enabled=!busy,onClick={open.launch(arrayOf("*/*"))}){Text(tr("Import GPX / restore JSON"))}
