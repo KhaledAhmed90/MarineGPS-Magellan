@@ -42,13 +42,13 @@ class TripPlanTest {
         assertEquals("—",chart.slots[2].windLabel(true))
         val match=plan().copy(calmer=FishingWindow(moon.start,BoatRisk.LOWER))
         assertTrue(match.choices.any { it.event==moon })
-        assertNull(match.extraMoon(match.slots[12]))
+        assertEquals(1,match.daily.periods.count { it.moon==moon })
         assertNull(match.extraCalmer)
         val different=match.copy(choices=emptyList(),calmer=FishingWindow(at(9),BoatRisk.LOWER))
-        assertEquals(moon,different.extraMoon(different.slots[12]))
+        assertEquals(moon,different.daily.group(true).single().moon)
         assertEquals(at(9),different.extraCalmer?.start)
         val offline=plan(rows,disabled=true)
-        assertEquals(minor,offline.extraMoon(offline.slots[8]))
+        assertEquals(minor,offline.daily.group(false).single().moon)
     }
 
     @Test fun countsUseRemainingFullDaylightAndIndependentCoverageForEachReading() {

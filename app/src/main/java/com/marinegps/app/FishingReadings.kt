@@ -202,18 +202,14 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
     }
 }
 
-@Composable internal fun CurrentPanel(hour: CoastHour, siteIndex: Int, stale: Boolean, day: DayCount?, units: String) {
+@Composable internal fun CurrentPanel(hour: CoastHour, siteIndex: Int, stale: Boolean, day: DayCount?, units: String,
+    layer: CurrentLayer?, depth: Int, setDepth:(Int)->Unit) {
     val ar=LocalArabic.current
     fun l(a:String,e:String)=if(ar)a else e
     val prefs=LocalContext.current.getSharedPreferences("coast_settings",0)
     val key="targetDepth_$siteIndex"
-    var depth by remember(siteIndex) { mutableIntStateOf(prefs.getInt(key,20).coerceIn(5,80)) }
     var slow by remember { mutableStateOf(prefs.getBoolean("slowJig",false)) }
     var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    fun setDepth(meters:Int) {
-        depth=meters.coerceIn(5,80)
-        prefs.edit().putInt(key,depth).apply()
-    }
     val grams=if (stale) null else jigGrams(depth,hour.currentKmh,slow)
     val tip=currentTip(hour,stale)
     val metric = if (units == "m/s" && hour.currentKmh != null)
@@ -223,6 +219,20 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
         DirectionLine(hour.currentTo,false,degrees=true)
         DayLine(day,"تيار مناسب للطُّعم","Favorable current for bait control")
         if (stale) return@ReadingBlock
+        HorizontalDivider()
+        val flow=layer?.at(hour.epoch)
+        if (flow!=null) {
+            Text(l("التيار عند ${layer.depth} م","Current at ${layer.depth} m")+"  ·  "+windBoth(flow.knots,ar),
+                style=MaterialTheme.typography.titleSmall)
+            DirectionLine(flow.towards,false,degrees=true)
+            Text(l("تقدير HYCOM كل 3 ساعات • بُعد الخلية ","HYCOM 3-hour model • grid offset ")+
+                layer.km.measure(" km")+l(" • تشغيل "," • run ")+ltrValue(layer.run.stamp()),
+                style=MaterialTheme.typography.bodySmall)
+            Text(l("تقدير بين قراءات النموذج للطبقة المتاحة حتى عمق صيدك. عمق القاع غير معلوم.",
+                "Interpolated model layer at or above your target. Seabed depth is unknown."),
+                style=MaterialTheme.typography.bodySmall)
+        } else Text(l("تيار العمق غير متاح لهذه الساعة والطبقة.","No subsurface estimate for this hour and layer."),
+            style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         if (grams != null) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {

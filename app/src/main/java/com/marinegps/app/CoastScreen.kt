@@ -244,6 +244,9 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
     } }
     val context = LocalContext.current
     val settings = remember { context.getSharedPreferences("coast_settings",0) }
+    val depthKey="targetDepth_${state.site}"
+    var depth by remember(state.site) { mutableIntStateOf(settings.getInt(depthKey,20).coerceIn(5,80)) }
+    val layer=state.currents?.layer(state.site,depth,now)
     var learning by remember { mutableStateOf(settings.getBoolean("learnTrips",false)) }
     var buffer by remember { mutableIntStateOf(settings.getInt("travelMin",0)) }
     var warningLocal by remember { mutableStateOf(settings.getBoolean("localWarning",false)) }
@@ -276,9 +279,10 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
     val profiles = remember(groups) { groups.keys.sortedByDescending { groups[it]?.size } }
     var profileIndex by remember(site,groups) { mutableIntStateOf(0) }
     val samples=groups[profiles.getOrNull(profileIndex)].orEmpty()
-    val pattern by key(samples) {
+    val prior = remember(samples,day) { samples.filter { it.epoch.adenDate() < day } }
+    val pattern by key(prior) {
         produceState<LocalPattern?>(null) {
-            if (learning) value=withContext(Dispatchers.Default) { LocalPattern.train(samples.takeLast(360)) }
+            if (learning) value=withContext(Dispatchers.Default) { LocalPattern.train(prior.takeLast(360)) }
         }
     }
     val report = remember(series,sky,now,day,channel,stale) {
@@ -295,13 +299,13 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
     val boat = hour?.let { boatTip(it,channel,stale,warningLocal,
         report?.slots?.getOrNull(time.epoch.localHour())?.daylight == true) }
     val profile = profiles.getOrNull(profileIndex)
-    val prior = remember(samples,day) { samples.filter { it.epoch.adenDate() < day } }
     val pressureCatch = remember(prior,hour?.pressure) { compareEffort(prior,"pressure",hour?.pressure) }
     val temperatureCatch = remember(prior,hour?.tempC) { compareEffort(prior,"temperature",hour?.tempC) }
     val plan by key(day,site,sky,report,historical,pattern,buffer,warningLocal,stale) {
-        produceState<TripPlan?>(null,now) {
+        produceState<TripPlan?>(null,now,layer) {
             value=withContext(Dispatchers.Default) {
-                tripPlan(day,sky,now,report,historical,pattern,buffer,channel || warningLocal || stale,state.site)
+                tripPlan(day,sky,now,report,historical,pattern,buffer,channel || warningLocal || stale,state.site,
+                    layer,stale || hours.isEmpty())
             }
         }
     }
@@ -352,7 +356,7 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
         item("chart") {
             val chart=plan
             if (chart==null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else FishingDayCard(chart,time,now,channel,stale,warningLocal,buffer,boat,::choose)
+            else FishingDayCard(chart,time,now,channel,stale,warningLocal,buffer,boat,layer,::choose)
         }
         item("tide") {
             val tide = remember(day,series,historical,now.adenDate(),hours.isEmpty()) {
@@ -387,7 +391,10 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
             }
             reading("wind",label("سرعة الرياح","Wind speed"),SeaIcon.WIND) { WindPanel(it,stale,factors?.wind) }
             reading("current",label("سرعة التيار السطحي","Surface current"),SeaIcon.CURRENT) {
-                CurrentPanel(it,state.site,stale,factors?.current,units)
+                CurrentPanel(it,state.site,stale,factors?.current,units,layer,depth) { meters ->
+                    depth=meters.coerceIn(5,80)
+                    settings.edit().putInt(depthKey,depth).apply()
+                }
             }
             reading("boat",label("الموج وصيد القارب الصغير","Waves & small-boat fishing"),SeaIcon.BOAT) {
                 BoatPanel(it,channel,stale,requireNotNull(boat))
@@ -439,8 +446,8 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
                 item("help") { CoastPanel(label("كيف نقرأ التقرير؟","How to read the report"),SeaIcon.DETAILS) {
                     Text(label("الصف الأول يوضح توافق الشمس والقمر. الفترات الرئيسية ساعة قبل العبور وبعده، والثانوية نصف ساعة قبل طلوع القمر أو غروبه وبعده. تزداد الإشارة عند تزامنها مع الشروق أو الغروب.",
                         "Major windows extend one hour either side of a transit. Minor windows span half an hour either side of moonrise or moonset. Sunrise and sunset overlap increases the signal."))
-                    Text(label("نستبعد الخطر ونقص البيانات والليل من ترشيح القارب. داخل الفئة نفسها نرجّح الإشارة ثم هدوء البحر. يتعلم التخصيص اختياريًا من مصيدك في ظروف مشابهة للمد والتيار والقمر والضغط والحرارة. الألوان لا تمثل احتمالًا.",
-                        "Boat suggestions exclude danger, gaps and night. Within a risk class, signal and calmer water guide the ranking. Optional learning compares catches by tide, current, moon, pressure and temperature. Colors are not probabilities."))
+                    Text(label("نستبعد الخطر ونقص البيانات والليل من ترشيح القارب. داخل الفئة نفسها نرجّح ملاءمة الفترة ثم مصيدك عند توفر مقارنة كافية. يتعلم التخصيص اختياريًا من مصيدك في ظروف مشابهة للمد والتيار والقمر والضغط والحرارة. الألوان لا تمثل احتمالًا.",
+                        "Boat suggestions exclude danger, gaps and night. Within a risk class we compare suitability, then supported personal rates. Optional learning compares catches by tide, current, moon, pressure and temperature. Colors are not probabilities."))
                     Text(label("تقدير تجريبي لقارب صغير مكشوف. الحذر من موج متر أو رياح أو هبّات 15 عقدة أو تيار عقدتين أو موج متقارب. نستبعد الرؤية دون كيلومتر. لا نجلب التحذيرات الرسمية تلقائيًا.",
                         "Trial screen for a small boat. Caution at 1 m waves, 15 kn wind or gusts, 2 kn currents or close waves. Visibility below 1 km is excluded. Check official warnings separately."))
                     Text(label("كل بطاقة تقيّم عاملًا واحدًا. عدد الساعات يخصّ ما تتوفر له توقعات نهارية، ولا يعبّر عن احتمال المصيد أو أمان القارب.",
@@ -459,14 +466,14 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
                     "Navigation, sun and moon work offline. Connect to download forecasts."))
             }
         }
-        item("sky") { SkyPanel(day, sky, moment) }
+        item("sky") { SkyPanel(day, sky) }
         if (learning) item("catch") { FishingPanel(site, time.epoch) }
         item("settings") { CoastSetting(state.auto, model::setAuto) }
         item("sources") {
             Text(label("توقعات إرشادية فقط. لا تعتمد عليها وحدها لاتخاذ قرار الإبحار.",
                 "Forecast guidance only. Do not rely on it alone to decide whether to sail."),
                 color = MaterialTheme.colorScheme.error)
-            Text("Open-Meteo · ECMWF · NOAA/NCEP · Météo-France · Copernicus Marine · Astronomy Engine",
+            Text("Open-Meteo · ECMWF · NOAA/NCEP · Météo-France · Copernicus Marine · HYCOM / FNMOC · Astronomy Engine",
                 style = MaterialTheme.typography.bodySmall)
             Text(label("الأوقات بتوقيت عدن. يطبّق قسم التفاصيل وحدة السرعة المختارة في الإعدادات.",
                 "Times are in Aden time. Detailed readings use your selected speed unit."),
@@ -483,14 +490,12 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
     if (failed) Text(url)
 }
 
-@Composable private fun SkyPanel(day: LocalDate, sky: CoastSky?, moment: Long) {
+@Composable private fun SkyPanel(day: LocalDate, sky: CoastSky?) {
     val ar = LocalArabic.current
     fun l(a: String, e: String) = if (ar) a else e
     val names = if (ar) listOf("محاق","هلال متزايد","التربيع الأول","أحدب متزايد","بدر","أحدب متناقص","التربيع الأخير","هلال متناقص")
         else listOf("New moon","Waxing crescent","First quarter","Waxing gibbous","Full moon","Waning gibbous","Last quarter","Waning crescent")
     CoastPanel(l("الشمس والقمر • حساب محلي", "Sun & moon • calculated offline"),SeaIcon.SUN) {
-        val focus = sky?.events?.firstOrNull { moment in it.start until it.end }
-            ?: sky?.events?.filter { it.start > moment }?.minByOrNull { it.start }
         val hijri = remember(day, ar) { day.hijriLabel(ar) }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(l("الميلادي  ", "Gregorian  ") + remember(day, ar) { day.weekdayAndDate(ar) })
@@ -509,20 +514,6 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
             }
             CoastReading(l("طلوع القمر", "Moonrise"), event(sky.moonrise))
             CoastReading(l("غروب القمر", "Moonset"), event(sky.moonset))
-            HorizontalDivider()
-            Text(if (focus == null) l("انتهت فترات القمر لهذا اليوم","No more lunar windows today")
-                else l("فترات القمر للصيد","Lunar fishing windows"),style=MaterialTheme.typography.titleSmall)
-            sky.events.forEach { window ->
-                val marker = when {
-                    window != focus -> ""
-                    window.start <= moment -> l("الحالية • ","Active • ")
-                    else -> l("التالية • ","Next • ")
-                }
-                CoastReading(marker+window.label(ar)+(if(window.solar(sky)) " ☀" else ""),
-                    clockRange(window.start,window.end,ar))
-            }
-            Text(l("☀ تزامن مع شروق الشمس أو غروبها. قد تمتد الفترة عبر منتصف الليل.",
-                "☀ Overlap with sunrise or sunset. A period can cross midnight."),style=MaterialTheme.typography.bodySmall)
             Text(l("الطور والإضاءة عند الظهر. الأفق الفعلي قد يختلف.", "Phase and light at noon. Actual horizon may differ."),
                 style = MaterialTheme.typography.bodySmall)
         } else Text("—")

@@ -114,9 +114,6 @@ internal fun ActivitySlot.windLabel(ar: Boolean): String =
         }
         Text(note,style=MaterialTheme.typography.labelMedium,color=tone)
     }
-    if (index==0) chart.extraMoon(active)?.let {
-        Text(clockRange(it.start,it.end,ar), style=MaterialTheme.typography.labelMedium)
-    }
     val nowChoose by rememberUpdatedState(choose)
     val slots by rememberUpdatedState(chart.slots)
     Canvas(Modifier.fillMaxWidth().height(46.dp).semantics { contentDescription = "$title · $note" }
@@ -205,7 +202,7 @@ internal fun ActivitySlot.windLabel(ar: Boolean): String =
 
 @Composable internal fun FishingDayCard(
     chart:TripPlan, time:ReportTime, now:Long, channel:Boolean, stale:Boolean,
-    warning:Boolean, buffer:Int, boat:Tip?, choose:(Long)->Unit
+    warning:Boolean, buffer:Int, boat:Tip?, layer: CurrentLayer?, choose:(Long)->Unit
 ) {
     val ar=LocalArabic.current
     fun l(a:String,b:String)=if(ar)a else b
@@ -230,15 +227,15 @@ internal fun ActivitySlot.windLabel(ar: Boolean): String =
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),
         colors=CardDefaults.cardColors(containerColor=reportColor)) {
         Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-            Text(l("تقرير الصيد • ","Fishing • ")+dayCaption(time.day,now.adenDate(),ar),color=color,
-                style=MaterialTheme.typography.labelLarge)
+            DayVerdict(chart.daily,l("الصيد • ","Fishing • ")+dayCaption(time.day,now.adenDate(),ar))
             Text(caption,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,
                 color=if (warning) scheme.error else scheme.onSurface)
             if (!warning && boat?.tone == Tone.POOR && (best != null || chart.calmer != null)) {
                 Text(l("الساعة المختارة • ","Selected hour • ")+boat.label(ar),
                     color=boat.ink(),style=MaterialTheme.typography.titleSmall)
             }
-            chart.choices.forEach { c ->
+            FishingWindows(chart,time,now,layer,choose)
+            chart.choices.filter { it.event==null }.forEach { c ->
                 val tint=c.risk.tint()
                 Surface(onClick={ choose(c.start.floorHour()) },color=tint.copy(alpha=.12f),
                     shape=RoundedCornerShape(12.dp), modifier=Modifier.fillMaxWidth()) {
@@ -264,7 +261,7 @@ internal fun ActivitySlot.windLabel(ar: Boolean): String =
                 style=MaterialTheme.typography.bodySmall)
             if (buffer>0) Text(l("يشمل الفحص $buffer دقيقة لكل اتجاه","Includes $buffer min each way"),
                 style=MaterialTheme.typography.bodySmall)
-            Text(l("إشارات تقديرية لا تضمن المصيد أو السلامة. تحقّق من التحذيرات المحلية.",
+            Text(l("التوقعات تقديرية والرزق من الله. تحقّق من تحذيرات البحر قبل الخروج.",
                 "Estimates cannot guarantee fish or safety. Check local warnings."),
                 style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }

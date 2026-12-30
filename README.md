@@ -14,7 +14,9 @@ The light appearance uses muted blue-gray backgrounds, lighter reading cards and
 
 Open **Sea & fishing** on the dashboard or in fishing tools. Select one of 15 fixed public points between Ahwar, Aden and Bab el-Mandeb. The nearest point is matched locally when a GPS fix is available. The preview installs separately from RC7 and has its own private data.
 
-The three rows show fishing signals, boat conditions and their overlap. Tap an hour for details in Aden time (AM/PM). Check the travel allowance in **Trip options** and pause suggestions there if a local advisory applies. The display cannot guarantee fish or safe passage. **Models & tides** opens the technical details.
+Four fish symbols summarize the selected day's fishing conditions. Major and minor lunar windows show individual grades, with separate boat guidance. Tap **How was this rated?** to inspect the forecast inputs, including available HYCOM current layers. The depth shown is a model level and may differ from fishing depth. A personal catch estimate requires enough eligible fishing records and a successful local comparison. Otherwise the activity label describes astronomical overlap.
+
+The three rows show fishing signals, boat conditions and their overlap. Tap an hour for details in Aden time (AM/PM). Check the travel allowance in **Trip options** and pause suggestions there if a local advisory applies. The display cannot guarantee fish or safe passage. **Forecast models** opens the technical details.
 
 **Catch log → Past trip** lets you select a date, time and area from home. Choose **Yesterday** for a quick date change. Species, depth, tackle and duration are optional. Mark approximate times to exclude them from comparisons. Only the chosen fishing area is used for a delayed trip. Under **Trip options**, **Learn from my log on this phone** is off by default and can be turned off without deleting records. No phone interaction at sea is required.
 

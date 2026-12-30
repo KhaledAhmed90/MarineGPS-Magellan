@@ -11,19 +11,20 @@ internal data class ActivitySlot(
 internal data class TripChoice(val start: Long, val end: Long, val event: MoonWindow?, val risk: BoatRisk,
                                val score: Float, val personal: Boolean, val ease: Float)
 internal data class TripPlan(val slots: List<ActivitySlot>, val choices: List<TripChoice>,
-                             val calmer: FishingWindow?, val events: List<MoonWindow>) {
+                             val calmer: FishingWindow?, val events: List<MoonWindow>,
+                             val daily: FishingDay = FishingDay(emptyList())) {
     fun isCalmer(start: Long, end: Long) = calmer?.start == start && end == start + 7200
 
-    // Keep the tappable suggestions and only show extra ranges if they add information.
-    val extraCalmer get() = calmer?.takeUnless { choices.any { isCalmer(it.start, it.end) } }
-    fun extraMoon(slot: ActivitySlot) = slot.moon?.takeUnless { moon ->
-        isCalmer(moon.start, moon.end) || choices.any { it.start == moon.start && it.end == moon.end }
+    // Moon windows have a single home in the daily summary.
+    val extraCalmer get() = calmer?.takeUnless {
+        choices.any { isCalmer(it.start, it.end) } || events.any { isCalmer(it.start,it.end) }
     }
 }
 
 internal fun tripPlan(
     day: LocalDate, sky: CoastSky?, now: Long, forecast: FishingReport?,
-    history: CoastHistory, pattern: LocalPattern?, bufferMin: Int, blocked: Boolean, siteIndex: Int
+    history: CoastHistory, pattern: LocalPattern?, bufferMin: Int, blocked: Boolean, siteIndex: Int,
+    layer: CurrentLayer? = null, stale: Boolean = false
 ): TripPlan {
     val midnight = day.atStartOfDay(adenZone).toEpochSecond()
     val buffer = bufferMin.coerceIn(0,120)*60L
@@ -70,6 +71,9 @@ internal fun tripPlan(
         val combined=if (r==BoatRisk.LOWER || r==BoatRisk.CAUTION) score else null
         ActivitySlot(t,moon,solar,score,personal,sea,combined,r)
     }
+    val daily=FishingDay(if (sky==null) emptyList() else events.map {
+        assessPeriod(it,midnight,sky,now,history,slots,layer,stale,pattern,siteIndex)
+    })
     fun candidate(start:Long,end:Long,event:MoonWindow?): TripChoice? {
         val grade=risk(start,end)
         if (grade!=BoatRisk.LOWER && grade!=BoatRisk.CAUTION) return null
@@ -91,9 +95,13 @@ internal fun tripPlan(
     val preferred=choices.minOfOrNull { it.risk }
     val pool=choices.filter { it.risk==preferred }
     val personalized=pool.isNotEmpty() && pool.all { it.personal }
+    fun opportunity(c: TripChoice): FishingGrade? =
+        if(c.event==null) personalStrength(c.score.toDouble())
+        else daily.periods.firstOrNull { it.moon==c.event }?.grade
     val byRank=pool.filter { personalized || it.event!=null }
         .map { it.copy(personal=personalized) }
-        .sortedWith(compareByDescending<TripChoice> { if(personalized) it.score else 0f }
+        .sortedWith(compareByDescending<TripChoice> { opportunity(it) }
+            .thenByDescending { if(personalized) it.score else 0f }
             .thenByDescending { sky!=null && it.event?.solar(sky)==true }
             .thenByDescending { it.event?.kind?.major==true }
             .thenByDescending { it.ease }.thenBy { it.start })
@@ -105,7 +113,12 @@ internal fun tripPlan(
     // The final lane spans the exact selected intervals, even across partial hours.
     val aligned=slots.map { slot ->
         val overlap=selected.firstOrNull { it.start<slot.epoch+3600 && it.end>slot.epoch }
-        if(overlap==null) slot else slot.copy(risk=overlap.risk,combined=slot.signal)
+        val period=daily.periods.firstOrNull { it.moon==slot.moon }
+        val grade=if (overlap==null) period?.grade else opportunity(overlap)
+        val height=grade?.let { (it.ordinal+1)/4f }
+        if(overlap!=null) slot.copy(risk=overlap.risk,combined=height ?: slot.signal)
+        else if(slot.combined!=null && height!=null) slot.copy(combined=height)
+        else slot
     }
-    return TripPlan(aligned,selected,calmer,events)
+    return TripPlan(aligned,selected,calmer,events,daily)
 }

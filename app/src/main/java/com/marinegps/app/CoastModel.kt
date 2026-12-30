@@ -23,7 +23,8 @@ internal data class CoastState(
     val status: CoastStatus = CoastStatus.LOADING,
     val site: Int = 1,
     val auto: Boolean = true,
-    val opening: Long = 0
+    val opening: Long = 0,
+    val currents: DepthForecast? = null
 )
 
 internal fun refreshStatus(connected: Boolean, auto: Boolean, manual: Boolean) = when {
@@ -96,6 +97,9 @@ internal class CoastModel(app: Application) : AndroidViewModel(app) {
     private val fishing = app.getSharedPreferences("marine_fishing",0)
     private val cache = CoastCache(File(app.filesDir, "coast-v1.json"))
     private val archive = CoastArchive(app.filesDir)
+    private val depthFile = File(app.filesDir,"coast-layers-v1.bin")
+    private var depthJob: Job? = null
+    private var lastDepthCheck = 0L
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val current = MutableStateFlow(CoastState(
         site = prefs.getInt("site", 1).takeIf { it in coastSites.indices } ?: 1,
@@ -117,13 +121,29 @@ internal class CoastModel(app: Application) : AndroidViewModel(app) {
             val saved = withContext(Dispatchers.IO) {
                 cache.load()?.also { runCatching { archive.record(it) } }
             }
-            current.value = current.value.copy(snapshot = saved)
+            val layers=withContext(Dispatchers.IO) { Hycom.load(depthFile,Instant.now().epochSecond) }
+            current.value = current.value.copy(snapshot = saved,currents=layers)
             loaded = true
             if (visible) refresh()
         }
     }
 
     private fun connected() = connectivity.hasInternet()
+
+    private fun refreshLayers(manual: Boolean) {
+        val now=Instant.now().epochSecond
+        val delay=if (current.value.currents==null) 900L else 21600L
+        if (depthJob?.isActive==true || (!manual && now-lastDepthCheck in 0L until delay)) return
+        lastDepthCheck=now
+        val before=current.value.currents
+        depthJob=viewModelScope.launch {
+            // The optional current service never blocks or invalidates the coastal forecast.
+            val updated=withContext(Dispatchers.IO) {
+                runCatching { Hycom.update(depthFile,before,now) }.getOrNull()
+            }
+            if (updated!=null) current.value=current.value.copy(currents=updated)
+        }
+    }
 
     private fun networkChanged() {
         viewModelScope.launch {
@@ -179,6 +199,7 @@ internal class CoastModel(app: Application) : AndroidViewModel(app) {
         val next = refreshStatus(online, current.value.auto, manual)
         if (next != CoastStatus.UPDATING) {
             pending?.cancel()
+            depthJob?.cancel()
             pending = null
             current.value = current.value.copy(status = next)
             return
@@ -190,6 +211,7 @@ internal class CoastModel(app: Application) : AndroidViewModel(app) {
                 val saved = updateCoast(cache)
                 withContext(Dispatchers.IO) { runCatching { archive.record(saved) } }
                 current.value = current.value.copy(snapshot = saved, status = CoastStatus.READY)
+                refreshLayers(manual)
                 updatePendingEntries(saved)
             } catch (e: Exception) {
                 ensureActive()
