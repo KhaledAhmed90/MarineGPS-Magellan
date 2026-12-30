@@ -34,6 +34,40 @@ class TripPlanTest {
         assertEquals(real.moonset,today.single { it.kind==MoonKind.SET }.center)
     }
 
+    @Test fun chartShowsWindFromTheSelectedHourAndOnlyOneOfEachRange() {
+        val rows=day.mapIndexed { i,h -> h.copy(windKn=i.toDouble(),gfsKn=9.0) }
+        val chart=plan(rows)
+        assertEquals(quantity("9.0","kn",true),chart.slots[8].windLabel(true))
+        assertEquals(quantity("12.0","kn",false),chart.slots[12].windLabel(false))
+        assertEquals("—",chart.slots[2].windLabel(true))
+        val match=plan().copy(calmer=FishingWindow(moon.start,BoatRisk.LOWER))
+        assertTrue(match.choices.any { it.event==moon })
+        assertNull(match.extraMoon(match.slots[12]))
+        assertNull(match.extraCalmer)
+        val different=match.copy(choices=emptyList(),calmer=FishingWindow(at(9),BoatRisk.LOWER))
+        assertEquals(moon,different.extraMoon(different.slots[12]))
+        assertEquals(at(9),different.extraCalmer?.start)
+        val offline=plan(rows,disabled=true)
+        assertEquals(minor,offline.extraMoon(offline.slots[8]))
+    }
+
+    @Test fun countsUseRemainingFullDaylightAndIndependentCoverageForEachReading() {
+        val rows=day.mapIndexed { i,h -> when(i) {
+            12 -> h.copy(currentKmh=null,gustKn=26.0)
+            13 -> h.copy(windKn=null,currentKmh=4.0,pressure=1016.5)
+            14 -> h.copy(pressure=null)
+            else -> h
+        } }
+        val forecast=fishingReport(rows,date,sky,at(12),false)
+        val series=CoastSeries(rows,1.0,1.0)
+        val summary=dayFactors(forecast,series,false)!!
+        assertEquals(DayCount(4,5),summary.wind)
+        assertEquals(DayCount(4,5),summary.current)
+        assertEquals(DayCount(2,4),summary.pressure)
+        assertNull(dayFactors(forecast,series,true))
+        assertNull(dayFactors(null,series,false))
+    }
+
     @Test fun moonWindowAcrossMidnightDoesNotVanishOrDuplicate() {
         val days=(0..7).map { date.plusDays(it.toLong()) }
         val series=days.map { coastSky(coastSites[0],it) }

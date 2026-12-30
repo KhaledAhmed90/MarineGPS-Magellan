@@ -11,7 +11,15 @@ internal data class ActivitySlot(
 internal data class TripChoice(val start: Long, val end: Long, val event: MoonWindow?, val risk: BoatRisk,
                                val score: Float, val personal: Boolean, val ease: Float)
 internal data class TripPlan(val slots: List<ActivitySlot>, val choices: List<TripChoice>,
-                             val calmer: FishingWindow?, val events: List<MoonWindow>)
+                             val calmer: FishingWindow?, val events: List<MoonWindow>) {
+    fun isCalmer(start: Long, end: Long) = calmer?.start == start && end == start + 7200
+
+    // Keep the tappable suggestions and only show extra ranges if they add information.
+    val extraCalmer get() = calmer?.takeUnless { choices.any { isCalmer(it.start, it.end) } }
+    fun extraMoon(slot: ActivitySlot) = slot.moon?.takeUnless { moon ->
+        isCalmer(moon.start, moon.end) || choices.any { it.start == moon.start && it.end == moon.end }
+    }
+}
 
 internal fun tripPlan(
     day: LocalDate, sky: CoastSky?, now: Long, forecast: FishingReport?,

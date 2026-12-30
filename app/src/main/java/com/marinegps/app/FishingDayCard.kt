@@ -46,6 +46,10 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     BoatRisk.UNKNOWN -> if (ar) "لا تتوفر معطيات كافية للحكم" else "Insufficient data to assess"
 }
 
+internal fun ActivitySlot.windLabel(ar: Boolean): String =
+    sea?.reading?.strongerWind?.let { quantity(fmtPoint(it,1),"kn",ar) } ?: "—"
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun WeatherStrip(
     chart: TripPlan, index: Int, cursor: Int, choose: (Long)->Unit
 ) {
@@ -58,7 +62,7 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     val green=BoatRisk.LOWER.tint()
     val red=BoatRisk.HIGH.tint()
     val amber=BoatRisk.CAUTION.tint()
-    val active=chart.slots.getOrNull(cursor)
+    val active=chart.slots[cursor]
     fun l(a:String,b:String)=if(ar)a else b
     val (title,icon) = when(index) {
         0 -> l("فرص الصيد","Fishing signal") to SeaIcon.FISH
@@ -67,30 +71,51 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     }
     val note = when (index) {
         0 -> when {
-            active?.personal!=null -> l("من سجلك","Personal")
-            active?.moon!=null -> active.moon.label(ar)
-            active?.sun==true -> l("شروق أو غروب","Sunrise or sunset")
-            active?.signal==null -> "—"
+            active.personal!=null -> l("من سجلك ","Your log ") + ltrValue(fmtPoint(active.personal,1)+"×")
+            active.moon!=null -> active.moon.label(ar)
+            active.sun -> l("شروق أو غروب","Sunrise or sunset")
+            active.signal==null -> "—"
             else -> l("خارج الذروة","Outside peaks")
         }
-        1 -> when (active?.sea?.risk) {
+        1 -> when (active.sea?.risk) {
             BoatRisk.HIGH -> l("خطر مرتفع","High risk")
             BoatRisk.CAUTION -> l("حذر","Caution")
             BoatRisk.LOWER -> l("أهدأ نسبيًا","Calmer")
             else -> l("غير محسوم","Unrated")
         }
         else -> when {
-            active?.risk==BoatRisk.HIGH -> l("مستبعد للخطر","High risk excluded")
-            active?.combined==null -> l("غير مرشّح","No suggestion")
-            active.risk==BoatRisk.CAUTION -> l("حذر","Caution")
-            active.combined>=.6f -> l("توافق أكبر","Stronger")
+            active.risk==BoatRisk.HIGH -> l("مستبعد للخطر","High risk excluded")
+            active.combined==null -> l("غير مرشّح","No suggestion")
+            active.risk==BoatRisk.CAUTION -> l("مع الحذر","Use caution")
+            active.combined>=.6f -> l("توافق جيد","Good match")
+            active.combined>=.3f -> l("توافق متوسط","Fair match")
             else -> l("توافق محدود","Limited")
         }
     }
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        SeaSymbol(icon,if(index==0)violet else if(index==1)blue else green,Modifier.size(19.dp))
-        Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
-        Text(note,style=MaterialTheme.typography.labelMedium)
+    val tone = when (index) {
+        0 -> violet
+        1 -> active.sea?.risk?.tint() ?: ink
+        else -> active.risk.tint()
+    }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween,
+        verticalArrangement=Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            SeaSymbol(icon,if(index==0)violet else if(index==1)blue else green,Modifier.size(19.dp))
+            Text(title,style=MaterialTheme.typography.titleSmall,modifier=Modifier.padding(end=5.dp))
+        }
+        if (index==2) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp),
+                modifier=Modifier.padding(end=5.dp).semantics(mergeDescendants=true) {
+                    contentDescription=l("سرعة الرياح","Wind speed")
+                }) {
+                SeaSymbol(SeaIcon.WIND,blue,Modifier.size(18.dp))
+                Text(active.windLabel(ar),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
+            }
+        }
+        Text(note,style=MaterialTheme.typography.labelMedium,color=tone)
+    }
+    if (index==0) chart.extraMoon(active)?.let {
+        Text(clockRange(it.start,it.end,ar), style=MaterialTheme.typography.labelMedium)
     }
     val nowChoose by rememberUpdatedState(choose)
     val slots by rememberUpdatedState(chart.slots)
@@ -180,7 +205,7 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
 
 @Composable internal fun FishingDayCard(
     chart:TripPlan, time:ReportTime, now:Long, channel:Boolean, stale:Boolean,
-    warning:Boolean, buffer:Int, boat: Tip?, choose:(Long)->Unit
+    warning:Boolean, buffer:Int, boat:Tip?, choose:(Long)->Unit
 ) {
     val ar=LocalArabic.current
     fun l(a:String,b:String)=if(ar)a else b
@@ -189,7 +214,7 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     val selected=chart.slots[cursor]
     val best=chart.choices.firstOrNull()
     val caption=when {
-        warning -> l("تحذير محلي • الترشيح موقوف","Local warning • suggestions paused")
+        warning -> l("تحذير محلي • أجّل الخروج","Local warning • postpone departure")
         channel -> l("داخل القناة • لا ترشيح للقارب","Channel • no boat suggestions")
         stale -> l("بيانات قديمة • حدّث لتقييم القارب","Older forecast • refresh for boat ratings")
         selected.sea==null -> l("لا توقعات بحرية محفوظة لهذه الساعة","No marine forecast for this hour")
@@ -205,34 +230,30 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),
         colors=CardDefaults.cardColors(containerColor=reportColor)) {
         Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-            if (boat != null) TipLine(boat)
-            selected.moon?.let {
-                Text(it.label(ar)+" · "+ltrValue(it.start.clock()+" – "+it.end.clock()),
-                    style=MaterialTheme.typography.labelMedium)
-            }
-            selected.personal?.let {
-                Text(l("مقارنة بمعدلك في سجلك  ","Relative to your catch rate  ")+ltrValue(fmtPoint(it,1)+"×"))
-            }
-            if (selected.moon!=null || selected.sea!=null) HorizontalDivider()
             Text(l("تقرير الصيد • ","Fishing • ")+dayCaption(time.day,now.adenDate(),ar),color=color,
                 style=MaterialTheme.typography.labelLarge)
-            Text(caption,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+            Text(caption,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,
+                color=if (warning) scheme.error else scheme.onSurface)
+            if (!warning && boat?.tone == Tone.POOR && (best != null || chart.calmer != null)) {
+                Text(l("الساعة المختارة • ","Selected hour • ")+boat.label(ar),
+                    color=boat.ink(),style=MaterialTheme.typography.titleSmall)
+            }
             chart.choices.forEach { c ->
                 val tint=c.risk.tint()
                 Surface(onClick={ choose(c.start.floorHour()) },color=tint.copy(alpha=.12f),
                     shape=RoundedCornerShape(12.dp), modifier=Modifier.fillMaxWidth()) {
-                    Row(Modifier.heightIn(min=46.dp).padding(horizontal=9.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Text(ltrValue(c.start.clock()+" – "+c.end.clock()),color=tint,
-                            style=MaterialTheme.typography.labelLarge)
-                        Text(if(c.personal)l("من سجلك","Personal") else c.event?.label(ar).orEmpty(),
-                            Modifier.weight(1f),style=MaterialTheme.typography.labelSmall)
+                    Column(Modifier.padding(horizontal=11.dp,vertical=7.dp)) {
+                        val labels = listOfNotNull(c.event?.label(ar), if(c.personal)l("من سجلك","Personal") else null,
+                            if(chart.isCalmer(c.start,c.end)) l("أهدأ ساعتين","Calmer pair") else null)
+                        Text(labels.joinToString(" • "),style=MaterialTheme.typography.labelMedium)
+                        Text(clockRange(c.start,c.end,ar),color=tint,
+                            style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                     }
                 }
             }
-            chart.calmer?.let { window ->
+            chart.extraCalmer?.let { window ->
                 TextButton(onClick={choose(window.start)}) {
-                    Text(l("أهدأ ساعتين  ","Calmer pair  ")+ltrValue(window.start.clock()+" – "+(window.start+7200).clock()))
+                    Text(l("أهدأ ساعتين  ","Calmer pair  ")+clockRange(window.start,window.start+7200,ar))
                 }
             }
             HorizontalDivider()

@@ -17,12 +17,12 @@ internal fun windTip(h: CoastHour, stale: Boolean): Tip {
     val wind = h.strongerWind ?: 0.0
     val gust = h.gustKn ?: 0.0
     return when {
-        wind >= 20 || gust >= 25 -> Tip("قوية • غير مناسبة للقارب الصغير","Strong • unsuitable for small boats",Tone.POOR)
+        wind >= 20 || gust >= 25 -> Tip("رياح أو هبّات قوية • أجّل صيد القارب الصغير","Strong winds or gusts • postpone small-boat fishing",Tone.POOR)
         wind >= 15 -> Tip("قوية • قد يصعب الرمي وتثبيت القارب","Strong wind • casting and holding position may be difficult",Tone.CAUTION)
         gust >= 15 -> Tip("هبّات ملحوظة • انتبه عند الرمي","Gusty • take care when casting",Tone.CAUTION)
         h.windKn == null || h.gfsKn == null || h.gustKn == null -> incomplete
         wind >= 10 -> Tip("متوسطة • راقب انجراف الخيط","Moderate • watch line drift")
-        else -> Tip("خفيفة • مناسبة للرمي من ناحية الرياح","Light wind • favorable for casting",Tone.FAVORABLE)
+        else -> Tip("رياح خفيفة • يسهل توجيه الرمية","Light wind • easier to aim a cast",Tone.FAVORABLE)
     }
 }
 
@@ -54,6 +54,58 @@ internal fun boatTip(h: CoastHour, channel: Boolean, stale: Boolean, warning: Bo
 // Compare like-for-like effort in the selected opt-in group. Never infer feeding
 // from an absolute pressure, a temperature, or the direction of its change.
 internal enum class CatchComparison { BETTER, SIMILAR, WORSE }
+
+// These ratings describe one factor at a time. They never enter boatRisk or tripPlan.
+internal fun castingGrade(tone: Tone): Tip? = when (tone) {
+    Tone.FAVORABLE -> Tip("مناسبة للرمي","Good for casting",tone)
+    Tone.NEUTRAL -> Tip("متوسطة للرمي","Fair for casting",tone)
+    Tone.CAUTION -> Tip("ضعيفة للرمي","Difficult casting",tone)
+    Tone.POOR -> Tip("غير مناسبة للصيد","Unsuitable for fishing",tone)
+    Tone.UNKNOWN -> null
+}
+
+internal fun baitGrade(tone: Tone): Tip? = when (tone) {
+    Tone.FAVORABLE -> Tip("مناسب للصيد بالطُّعم","Good for bait fishing",tone)
+    Tone.NEUTRAL -> Tip("متوسط للصيد بالطُّعم","Fair for bait fishing",tone)
+    Tone.CAUTION, Tone.POOR -> Tip("ضعيف للصيد بالطُّعم","Difficult bait fishing",tone)
+    Tone.UNKNOWN -> null
+}
+
+// Without enough timed catches, rate only the stability of the last three hours.
+// These are display bands in hPa, independent of the absolute pressure category.
+internal fun pressureGrade(h: CoastHour, delta: Double?, stale: Boolean, comparison: CatchComparison?): Tip? {
+    if (stale || h.pressure == null) return null
+    return when (comparison) {
+        CatchComparison.BETTER -> Tip("جيد للصيد حسب سجلّك","Good fishing in your log",Tone.FAVORABLE)
+        CatchComparison.SIMILAR -> Tip("متوسط للصيد حسب سجلّك","Average fishing in your log")
+        CatchComparison.WORSE -> Tip("ضعيف للصيد حسب سجلّك","Poor fishing in your log",Tone.CAUTION)
+        null -> when {
+            delta == null -> null
+            abs(delta) < .5 -> Tip("ملائم من حيث استقرار الضغط","Good pressure stability",Tone.FAVORABLE)
+            abs(delta) < 2.0 -> Tip("استقرار متوسط","Fair pressure stability")
+            else -> Tip("استقرار ضعيف","Low pressure stability",Tone.CAUTION)
+        }
+    }
+}
+
+internal data class DayCount(val good: Int, val known: Int)
+internal data class DayFactors(val pressure: DayCount, val wind: DayCount, val current: DayCount)
+
+// Count only full daylight hours with a forecast for that factor. A missing
+// observation must not be counted as either a favorable or an unfavorable hour.
+internal fun dayFactors(report: FishingReport?, series: CoastSeries?, stale: Boolean): DayFactors? {
+    if (stale || report == null || series == null) return null
+    val day = report.slots.filterNotNull().filter { it.daylight }.map { it.reading }
+    fun count(tone: (CoastHour) -> Tone?): DayCount {
+        val known = day.mapNotNull(tone).filter { it != Tone.UNKNOWN }
+        return DayCount(known.count { it == Tone.FAVORABLE },known.size)
+    }
+    return DayFactors(
+        count { pressureGrade(it,pressureChange(series.hours,it),false,null)?.tone },
+        count { windTip(it,false).tone },
+        count { currentTip(it,false).tone }
+    )
+}
 
 internal fun compareEffort(samples: List<CatchSample>, field: String, selected: Double?): CatchComparison? {
     if (selected == null || samples.isEmpty()) return null
@@ -91,9 +143,9 @@ internal fun pressureTip(h: CoastHour, delta: Double?, stale: Boolean, compariso
     h.pressure == null -> incomplete
     comparison != null -> comparison.tip()
     delta == null -> Tip("أثره على الصيد غير محسوم • لا يتوفر الاتجاه","Fishing effect unclear • trend unavailable",Tone.UNKNOWN)
-    abs(delta) < .5 -> Tip("مستقر • لا ترجيح للصيد من الضغط وحده","Steady • no fishing preference from pressure alone")
-    delta < 0 -> Tip("هابط • راجع تغيّر الطقس قبل الصيد","Falling • check weather changes before fishing")
-    else -> Tip("صاعد • راقب نشاط الطُّعم","Rising • watch baitfish activity")
+    abs(delta) < .5 -> Tip("قارن مع التيار وحركة الطُّعم","Check current and bait activity too")
+    delta < 0 -> Tip("راجع تغيّر الطقس قبل الصيد","Check weather changes before fishing")
+    else -> Tip("راقب نشاط الطُّعم","Watch baitfish activity")
 }
 
 internal fun temperatureTip(h: CoastHour, delta: Double?, stale: Boolean, comparison: CatchComparison?): Tip = when {

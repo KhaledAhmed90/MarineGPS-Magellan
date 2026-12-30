@@ -125,11 +125,11 @@ import kotlin.math.abs
     var expanded by rememberSaveable { mutableStateOf(false) }
     val heading = folk?.label(ar) ?: l("المدّ والجزر","Tides")
     CoastPanel(heading + " • " + site.label(ar), SeaIcon.TIDE) {
-        TipLine(spot.headline)
+        if (spot.headline != boat) TipLine(spot.headline)
         spot.detail?.let { Text(it.label(ar),style=MaterialTheme.typography.bodyMedium) }
         if (spot.detail != null) Text(l("ابتعد عن تكسّر الموج. تحقّق من العمق محليًا.",
             "Stay clear of breakers. Verify depth locally."), style=small, color=colors.onSurfaceVariant)
-        HorizontalDivider()
+        if (spot.headline != boat || spot.detail != null) HorizontalDivider()
         if (hour == null || tide == null) {
             Text(l("لا توجد توقعات بحرية لهذه الساعة. يبقى التقويم متاحًا دون إنترنت.",
                 "No marine forecast for this hour. The calendar works offline."), style = small)
@@ -140,13 +140,6 @@ import kotlin.math.abs
             if (rate != null) {
                 val value = (if (rate > 0) "+" else "") + fmtPoint(rate * 100,1)
                 CoastReading(l("تغيّر المنسوب","Level change"),quantity(value,l("سم/ساعة","cm/h"),ar))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                if (hour.currentKmh != null && hour.currentKmh > 0) hour.currentTo?.let { BearingArrow(it,colors.primary) }
-                Column(Modifier.weight(1f)) {
-                    Text(l("التيار السطحي","Surface current"), style = MaterialTheme.typography.bodyMedium)
-                    Text(windBoth(hour.currentKmh?.div(1.852),ar),style = MaterialTheme.typography.titleSmall)
-                }
             }
         }
         if (tide != null && tide.levels.any { it != null }) {
@@ -187,6 +180,18 @@ import kotlin.math.abs
                 else l("تفاصيل المدّ ودليل الأيام الهجرية","Tide details & Hijri guide"))
         }
         if (expanded) {
+            if (tide != null && tide.turns.isNotEmpty()) {
+                Text(l("مواعيد المدّ والجزر التقريبية","Modeled tide turns"),style=MaterialTheme.typography.labelLarge)
+                tide.turns.forEach { (turn,high) ->
+                    CoastReading(if (high) l("مدّ","High water") else l("جزر","Low water"),
+                        ltrValue(turn.epoch.clock()) + " · " + turn.levelM.measure(" m",2))
+                }
+                Text(l("تقديرات بالساعة، لا تصلح لتخطيط الملاحة الساحلية.",
+                    "Hourly estimates. Use official tide tables for navigation."),style=small)
+            }
+            if (site == coastSites[0] || site == coastSites[1] || site == coastSites[12])
+                SourceLink(l("جدول ميناء عدن الرسمي (إنترنت)", "Port of Aden tide tables (online)"),
+                    "https://www.portofaden.net/ar/tides")
             Text(l("نقسم الوقت بين القاع والقمة إلى ثلاثة أجزاء. إذا غابت إحدى النهايتين نعرض الاتجاه فقط. الفساد لا يعني توقف الصيد.",
                 "The time between turns is split into thirds. Missing turns limit the display to direction. Fasad does not mean fish stop biting."),style=small)
             if (tide != null && tide.legs.isNotEmpty()) {
@@ -194,7 +199,7 @@ import kotlin.math.abs
                     style = MaterialTheme.typography.labelLarge)
                 tide.legs.forEach { leg ->
                     val change = if (leg.change > 0) l("ارتفاع ","Rise ") else l("انخفاض ","Fall ")
-                    CoastReading(change + abs(leg.change).measure(" m",2), ltrValue(leg.start.clock() + " – " + leg.end.clock()))
+                    CoastReading(change + abs(leg.change).measure(" m",2), clockRange(leg.start,leg.end,ar))
                 }
                 HorizontalDivider()
             }

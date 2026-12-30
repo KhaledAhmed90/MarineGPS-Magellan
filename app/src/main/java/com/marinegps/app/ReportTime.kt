@@ -42,6 +42,12 @@ internal fun chartHour(xFraction: Float, ar: Boolean) =
 // Keep each line isolated so Arabic layout never reverses AM/PM or the ISO date.
 internal fun Long.adenLines() = ltrValue(clock()) + "\n" + ltrValue(adenDate().toString())
 
+// Arabic reads the interval from the right while each clock keeps its own AM/PM.
+// Isolate the phrase as well, since the device language may differ from the app.
+internal fun clockRange(start: Long, end: Long, ar: Boolean): String =
+    if (ar) "\u200F\u2067من ${ltrValue(start.clock())} إلى ${ltrValue(end.clock())}\u2069"
+    else ltrValue(start.clock() + " – " + end.clock())
+
 internal fun LocalDate.weekdayAndDate(ar: Boolean): String {
     val locale = if (ar) Locale("ar", "YE") else Locale.ENGLISH
     return dayOfWeek.getDisplayName(TextStyle.FULL, locale) + " " + ltrValue(toString())

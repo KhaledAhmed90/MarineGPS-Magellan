@@ -6,7 +6,9 @@ The 15 sites follow the [coastal study](https://github.com/KhaledAhmed90/MarineG
 
 The dashboard opens the Arabic or English daily report. Tap a bar, a highlighted window or the previous/next buttons to see one hour. Midnight starts on the right in Arabic and the left in English. UTC data are joined by hour and displayed in Aden time (UTC+3, AM/PM). Arrows point in the direction of travel with north up. Wind and wave bearings in the details describe the origin, so the app rotates these arrows by 180°. Current bearings already describe the destination.
 
-The report shows both knots and km/h (1 kn = 1.852 km/h). Expand **Models & tides** to compare forecasts, inspect the remaining 72-hour trends, see swell and modeled water levels and read speeds in your preferred units.
+The report shows both knots and km/h (1 kn = 1.852 km/h). The overlap row shows the selected hour's higher wind estimate in knots, independent of the gust forecast. Expand **Forecast models** to compare forecasts, inspect the remaining 72-hour trends, see swell and read model speeds in your preferred units. The tide card holds the hourly level, daily range, high and low times, and changes between turns.
+
+An Arabic interval places its start on the right and end on the left, with each 12-hour clock isolated independently. An exact match between a moon interval, calmer pair and candidate appears once in the daily summary. The astronomy section keeps the full calendar, including periods without a boat recommendation.
 
 The last update is the time of the successful local download. Both responses must pass the site, time, unit and primary series checks before atomic replacement of the cache. An all-zero primary wave series fails validation. Missing secondary values show a dash. Refresh failure leaves the previous timestamp intact. Forecasts older than six hours carry a freshness notice. Expired hours do not roll over into the next day.
 
@@ -48,6 +50,10 @@ For personal ranking the alternative comparison divides the existing level term 
 
 ## Reading the short assessments
 
+The fish icons and accompanying text describe the selected hour for a single factor. Three colored fish mean favorable, two moderate, one weak and zero unsuitable. Unrated conditions have no fish scale. The count below each rating covers available full daylight slots from the current forecast hour onward on the selected date. The denominator excludes unavailable readings for that factor. Counts are hidden when fewer than two hours qualify or the forecast is stale. They do not change the trip ranking or override the combined boat warnings. Check current [marine forecasts and advisories](https://www.weather.gov/safety/safeboating-marine).
+
+Without usable catch comparisons, the pressure indicator reports stability. The experimental display uses the magnitude of the three-hour pressure change. Below 0.5 hPa is steady, 0.5 to below 2 hPa is intermediate, and 2 hPa or more is less stable. The daytime count always refers to steady hours. These cutoffs are interface conventions. They have no local feeding calibration. A [controlled study of yellow perch](https://pines.bemidjistate.edu/j-earth-life-sci/50/) found no significant feeding effect and provides no basis for extrapolating bite rates to Aden.
+
 **Tide timing.** The selected site's uninterrupted hourly series can cross midnight. Early, middle and late describe time thirds between adjacent modeled turns. If one boundary is missing, only the known movement is shown. At a high, low or flat interval, the countdown points to the first different hourly sample. Water can turn sooner. The current hour counts from the device clock, other hours from the selected time. No extrapolation across gaps or countdown on stale data. The displayed change in cm/h uses the neighboring readings and can be nonzero near a turn.
 
 **Where to look.** Rising water may allow fish onto the shallows. During falling water watch for bait at the deeper edge. These are general observation cues based on [Victorian Fisheries Authority guidance](https://vfa.vic.gov.au/recreational-fishing/fishing-locations/go-fishing-port-phillip-bay) and the [South Carolina saltwater fishing guide](https://www.dnr.sc.gov/fish/pdf/BeginnerguidetoSWfishing.pdf#page=44). The app cannot locate actual schools, assess coastal access or establish safe depths. Warnings, high risk, missing marine inputs, incomplete daylight, old forecasts and the channel suppress spot recommendations. At caution level only observation from a dry, safe position on land is suggested.
@@ -67,6 +73,7 @@ Data from [Open-Meteo](https://open-meteo.com/en/licence), ECMWF, NOAA/NCEP, Mé
 ## Preview checks
 
 - Switch language independently of the phone. Tap the first and last bars and level points. Check AM/PM, both wind units and geographical arrows on a narrow screen.
+- On a fresh open, scroll to a reading, press Next and Previous, and check the card and scroll offset. Repeat with model details expanded, offline and near the end of coverage. A clock outside the saved interval keeps the section labels and shows dashes until a covered hour is selected.
 - Check rising, falling and flat water near midnight. Verify that a selected future hour uses its own reference time. A missing sample must break the countdown.
 - Toggle the local warning. Verify the location suggestion disappears while raw readings and the historical calendar remain.
 

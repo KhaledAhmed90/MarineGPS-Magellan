@@ -62,7 +62,8 @@ internal data class LevelLeg(val start: Long, val end: Long, val change: Double)
 
 internal data class TideDay(
     val levels: List<Double?>, val span: Double?, val reference: Double?,
-    val referenceDays: Int, val legs: List<LevelLeg>, val scale: ClosedFloatingPointRange<Double>?
+    val referenceDays: Int, val legs: List<LevelLeg>, val scale: ClosedFloatingPointRange<Double>?,
+    val turns: List<Pair<CoastHour, Boolean>>
 )
 
 // Use the displayed model run for this day and only elapsed dates for the reference.
@@ -75,7 +76,8 @@ internal fun tideDay(day: LocalDate, series: CoastSeries, history: CoastHistory,
         history.levelSpan(minOf(day, now.adenDate()).minusDays(it))
     }
     val reference = if (prior.size >= 7) medianOrNull(prior) else null
-    val legs = series.turns(day).zipWithNext().mapNotNull { (a,b) ->
+    val turns = series.turns(day)
+    val legs = turns.zipWithNext().mapNotNull { (a,b) ->
         val first = a.first
         val last = b.first
         if (a.second == b.second ||
@@ -85,7 +87,7 @@ internal fun tideDay(day: LocalDate, series: CoastSeries, history: CoastHistory,
     // Keep the same vertical scale when switching dates within one forecast.
     val values = series.hours.mapNotNull { it.levelM?.takeIf(Double::isFinite) }
     val scale = if (values.isEmpty()) null else values.min()..values.max()
-    return TideDay(levels, span, reference, prior.size, legs, scale)
+    return TideDay(levels, span, reference, prior.size, legs, scale, turns)
 }
 
 internal data class TideCatch(val days: Int, val effort: CatchHistory)

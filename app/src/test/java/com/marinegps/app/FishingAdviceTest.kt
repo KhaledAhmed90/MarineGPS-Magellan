@@ -14,6 +14,55 @@ class FishingAdviceTest {
     private val rising = TideMotion(WaterMove.RISING,LegPart.EARLY,LevelEvent.HIGH,t+3600)
     private val falling = TideMotion(WaterMove.FALLING,LegPart.LATE,LevelEvent.LOW,t+3600)
 
+    @Test fun arabicRangesReadFromRightButClocksAndSuffixesReadFromLeft() {
+        for ((start,end) in listOf(t+480 to t+4080,t-21600 to t-14400,t+41400 to t+45000)) {
+            val range = clockRange(start,end,true)
+            assertTrue(range.contains("من " + ltrValue(start.clock()) + " إلى " + ltrValue(end.clock())))
+            assertEquals(ltrValue(start.clock()+" – "+end.clock()),clockRange(start,end,false))
+            for (base in listOf(Bidi.DIRECTION_RIGHT_TO_LEFT,Bidi.DIRECTION_LEFT_TO_RIGHT)) {
+                val bidi = Bidi(range,base)
+                val tokens = arrayOf("من",start.clock(),"إلى",end.clock())
+                val levels = ByteArray(tokens.size) { bidi.getLevelAt(range.indexOf(tokens[it])).toByte() }
+                for (clock in listOf(start.clock(),end.clock())) {
+                    val offset = range.indexOf(clock)
+                    assertTrue(clock.indices.all { bidi.getLevelAt(offset+it) % 2 == 0 })
+                }
+                Bidi.reorderVisually(levels,0,tokens,0,tokens.size)
+                assertEquals(listOf(end.clock(),"إلى",start.clock(),"من"),tokens.toList())
+            }
+        }
+    }
+
+    @Test fun pressureGradeSeparatesAChangeInPressureFromPersonalCatchRates() {
+        assertEquals(Tone.FAVORABLE,pressureGrade(calm.copy(pressure=1020.0),-.49,false,null)?.tone)
+        for (sign in listOf(-1.0,1.0)) {
+            assertEquals(Tone.NEUTRAL,pressureGrade(calm,sign*.5,false,null)?.tone)
+            assertEquals(Tone.CAUTION,pressureGrade(calm,sign*2,false,null)?.tone)
+        }
+        assertNull(pressureGrade(calm,null,false,null))
+        assertNull(pressureGrade(calm,0.0,true,CatchComparison.BETTER))
+        assertNull(pressureGrade(calm.copy(pressure=null),0.0,false,CatchComparison.BETTER))
+        assertEquals(Tone.FAVORABLE,pressureGrade(calm,3.0,false,CatchComparison.BETTER)?.tone)
+        assertEquals(Tone.NEUTRAL,pressureGrade(calm,null,false,CatchComparison.SIMILAR)?.tone)
+        assertEquals(Tone.CAUTION,pressureGrade(calm,0.0,false,CatchComparison.WORSE)?.tone)
+    }
+
+    @Test fun fishingGradesRespectGustsStrongFlowMissingAndOutdatedReadings() {
+        fun cast(h: CoastHour, stale: Boolean=false) = castingGrade(windTip(h,stale).tone)
+        fun bait(h: CoastHour, stale: Boolean=false) = baitGrade(currentTip(h,stale).tone)
+        assertEquals(Tone.FAVORABLE,cast(calm)?.tone)
+        assertEquals(Tone.NEUTRAL,cast(calm.copy(windKn=10.0))?.tone)
+        assertEquals(Tone.CAUTION,cast(calm.copy(gustKn=15.0))?.tone)
+        assertEquals(Tone.POOR,cast(calm.copy(gustKn=25.0))?.tone)
+        assertEquals(Tone.FAVORABLE,bait(calm)?.tone)
+        assertEquals(Tone.NEUTRAL,bait(calm.copy(currentKmh=1.852))?.tone)
+        assertEquals(Tone.CAUTION,bait(calm.copy(currentKmh=3.704))?.tone)
+        assertNull(cast(calm.copy(windKn=null)))
+        assertNull(bait(calm.copy(currentKmh=null)))
+        assertNull(cast(calm,true))
+        assertNull(bait(calm,true))
+    }
+
     @Test fun knotAndKilometreValuesStayWithTheirArabicUnits() {
         val values = windBoth(12.0,true)
         assertEquals(1,values.windowed("عقدة".length).count { it == "عقدة" })

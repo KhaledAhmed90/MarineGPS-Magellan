@@ -23,7 +23,7 @@ internal fun windBoth(kn: Double?, ar: Boolean): String {
     return quantity(fmtPoint(kn,1),"kn",ar) + "  ·  " + quantity(fmtPoint(kn * 1.852,1),"km/h",ar)
 }
 
-@Composable internal fun DirectionLine(angle: Double?, from: Boolean, label: String = "") {
+@Composable internal fun DirectionLine(angle: Double?, from: Boolean, label: String = "", degrees: Boolean = false) {
     if (angle == null) return
     val ar = LocalArabic.current
     val travel = travelBearing(angle,from)
@@ -33,7 +33,8 @@ internal fun windBoth(kn: Double?, ar: Boolean): String {
     val destination = (if (ar) "نحو " else "towards ") + names[directionIndex(travel)]
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         BearingArrow(travel, MaterialTheme.colorScheme.primary)
-        Text(label+origin+destination, style=MaterialTheme.typography.bodyMedium)
+        Text(label+origin+destination+(if (degrees) " · " + angle.measure("°",0) else ""),
+            style=MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -50,11 +51,35 @@ internal fun windBoth(kn: Double?, ar: Boolean): String {
         color = tip.ink(), fontWeight = FontWeight.Bold)
 }
 
+@Composable private fun GradeLine(grade: Tip) {
+    val on = grade.ink()
+    val off = MaterialTheme.colorScheme.onSurface.copy(alpha=.22f)
+    val count = when (grade.tone) {
+        Tone.FAVORABLE -> 3
+        Tone.NEUTRAL -> 2
+        Tone.CAUTION -> 1
+        else -> 0
+    }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        Text(grade.label(LocalArabic.current),Modifier.weight(1f),color=on,
+            style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+        repeat(3) { SeaSymbol(SeaIcon.FISH,if(it<count) on else off,Modifier.size(18.dp)) }
+    }
+}
+
+@Composable private fun DayLine(count: DayCount?, arabic: String, english: String) {
+    if (count == null || count.known < 2) return
+    Text(if (LocalArabic.current) "ساعات النهار المتاحة • $arabic في ${count.good} من ${count.known}"
+        else "$english in ${count.good} of ${count.known} available daylight hours",
+        style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 @Composable private fun ReadingBlock(
-    title: String, icon: SeaIcon, primary: String, tip: Tip,
+    title: String, icon: SeaIcon, primary: String, tip: Tip, grade: Tip? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val color = tip.ink()
+    val color = (grade ?: tip).ink()
     Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(18.dp),
         colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -62,10 +87,11 @@ internal fun windBoth(kn: Double?, ar: Boolean): String {
                 SeaBadge(icon,color)
                 Column(Modifier.weight(1f)) {
                     Text(title,style=MaterialTheme.typography.labelLarge)
-                    TipLine(tip)
+                    if (grade == null) TipLine(tip) else GradeLine(grade)
                 }
             }
             Text(primary,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+            if (grade != null) Text(tip.label(LocalArabic.current),style=MaterialTheme.typography.bodyMedium)
             content()
         }
     }
@@ -110,7 +136,7 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
 }
 
 @Composable internal fun PressurePanel(site: CoastSite, hour: CoastHour, series: CoastSeries,learning:Boolean,env:Environment,
-    stale: Boolean, comparison: CatchComparison?, profile: FishProfile?) {
+    stale: Boolean, comparison: CatchComparison?, profile: FishProfile?, day: DayCount?) {
     val ar=LocalArabic.current
     fun l(a:String,e:String)=if(ar)a else e
     val prefs=LocalContext.current.getSharedPreferences("marine_fishing",0)
@@ -126,8 +152,9 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
     val category=band?.title(ar) ?: l("غير متوفر","Unavailable")
     val delta=pressureChange(series.hours, hour)
     val number=pressure?.let { "  ·  "+ltrValue(fmtPoint(it,1)+" hPa") }.orEmpty()
-    ReadingBlock(l("ضغط الجو وأكل السمك","Air pressure & feeding"),SeaIcon.PRESSURE,category+number,
-        pressureTip(hour,delta,stale,comparison)) {
+    ReadingBlock(l("ضغط الجو والصيد","Air pressure & fishing"),SeaIcon.PRESSURE,
+        l("الضغط ","Pressure ")+category+number, pressureTip(hour,delta,stale,comparison),
+        pressureGrade(hour,delta,stale,comparison)) {
         if (!stale && comparison != null && profile != null)
             Text(profile.title(ar) + l(" • هذه الفئة من الضغط مقارنة ببقية الفئات"," • this pressure band vs the others"),
                 style=MaterialTheme.typography.bodySmall)
@@ -151,31 +178,31 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
             Text(l("فرق التغيّر عن المعتاد في 3 ساعات  ","3 h change vs usual  ")+signedChange(it," hPa"),
                 style=MaterialTheme.typography.bodySmall)
         }
-        if (!learning) {
-            Text(l("الضغط وحده لا يحدد شهية السمك.","Pressure alone cannot predict feeding."))
-        } else if (history.values.any { it.minutes > 0 }) {
+        DayLine(day,"ضغط مستقر","Steady pressure")
+        if (learning && history.values.any { it.minutes > 0 }) {
             PressureComparison(history,band)
         } else {
-            Text(l("الضغط وحده لا يحدّد شهية السمك. سجّل مدة الصيد مع الموقع لمقارنة مصيدك عند ضغط مشابه.",
-                "Pressure alone cannot predict feeding. Log fishing time with a location to compare your own catch."),
-                style=MaterialTheme.typography.bodyMedium)
+            Text(l("استقرار الضغط وحده لا يتنبأ بشهية السمك.","Pressure stability alone cannot predict feeding."),
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-@Composable internal fun WindPanel(hour: CoastHour, stale: Boolean) {
+@Composable internal fun WindPanel(hour: CoastHour, stale: Boolean, day: DayCount?) {
     val ar=LocalArabic.current
+    val tip=windTip(hour,stale)
     ReadingBlock(if(ar)"سرعة الرياح" else "Wind speed", SeaIcon.WIND,
-        windBoth(hour.strongerWind,ar), windTip(hour,stale)) {
+        windBoth(hour.strongerWind,ar),tip,castingGrade(tip.tone)) {
         if (hour.gfsKn != null && hour.windKn != null && hour.gfsKn > hour.windKn)
             Text(if (ar) "نعرض سرعة النموذج الأعلى. الاتجاه من نموذج IFS." else "Higher model speed shown. Direction from IFS.",
                 style=MaterialTheme.typography.bodySmall)
         DirectionLine(hour.from,true)
         Text((if(ar)"الهبّات  " else "Gusts  ")+windBoth(hour.gustKn,ar), style=MaterialTheme.typography.bodyMedium)
+        DayLine(day,"رياح مناسبة للرمي","Good casting wind")
     }
 }
 
-@Composable internal fun CurrentPanel(hour: CoastHour, siteIndex: Int, stale: Boolean) {
+@Composable internal fun CurrentPanel(hour: CoastHour, siteIndex: Int, stale: Boolean, day: DayCount?, units: String) {
     val ar=LocalArabic.current
     fun l(a:String,e:String)=if(ar)a else e
     val prefs=LocalContext.current.getSharedPreferences("coast_settings",0)
@@ -188,9 +215,13 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
         prefs.edit().putInt(key,depth).apply()
     }
     val grams=if (stale) null else jigGrams(depth,hour.currentKmh,slow)
+    val tip=currentTip(hour,stale)
+    val metric = if (units == "m/s" && hour.currentKmh != null)
+        "  ·  "+localizedSpeed(hour.currentKmh/3.6,units,ar) else ""
     ReadingBlock(l("سرعة التيار السطحي","Surface current"),SeaIcon.CURRENT,
-        windBoth(hour.currentKmh?.div(1.852),ar),currentTip(hour,stale)) {
-        DirectionLine(hour.currentTo,false)
+        windBoth(hour.currentKmh?.div(1.852),ar)+metric,tip,baitGrade(tip.tone)) {
+        DirectionLine(hour.currentTo,false,degrees=true)
+        DayLine(day,"تيار مناسب للطُّعم","Favorable current for bait control")
         if (stale) return@ReadingBlock
         HorizontalDivider()
         if (grams != null) {
