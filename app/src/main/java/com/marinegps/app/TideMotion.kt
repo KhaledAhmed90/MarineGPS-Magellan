@@ -43,7 +43,7 @@ internal data class TideMotion(
         val rollover = if (until.adenDate() == at.adenDate()) ""
             else if (ar) " في اليوم التالي" else " next day"
         return what + (if (ar) " بعد نحو " else " in about ") + remaining + " • " +
-            ltrValue(until.clock()) + rollover
+            ltrValue(until.clock().replace(' ', '\u00A0')) + rollover
     }
 }
 

@@ -196,12 +196,14 @@ internal fun ActivitySlot.barValue(index:Int): Float? = when(index) {
     }
 }
 
-@Composable internal fun ReportClock(time: ReportTime, choose: (Long) -> Unit) {
+@Composable internal fun ReportClock(time: ReportTime, choose: (Long) -> Unit, earlierLevel: Boolean) {
     val ar = LocalArabic.current
     val colors = MaterialTheme.colorScheme
-    val label = if (time.readingIndex < 0) {
-        if (ar) "الفلك فقط • بتوقيت عدن" else "Sky only • Aden time"
-    } else if (ar) "ساعة التوقع بتوقيت عدن" else "Forecast • Aden time"
+    val label = when {
+        earlierLevel -> if (ar) "ساعة سابقة بتوقيت عدن" else "Past hour • Aden time"
+        time.readingIndex < 0 -> if (ar) "الفلك فقط • بتوقيت عدن" else "Sky only • Aden time"
+        else -> if (ar) "ساعة التوقع بتوقيت عدن" else "Forecast • Aden time"
+    }
     Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainer) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {

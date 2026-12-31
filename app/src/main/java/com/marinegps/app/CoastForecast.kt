@@ -59,7 +59,7 @@ internal data class CoastSeries(val hours: List<CoastHour>, val windKm: Double, 
         for ((a,b) in hours.zipWithNext()) {
             val left = a.levelM
             val right = b.levelM
-            if (left == null || right == null || b.epoch - a.epoch != 3600L) {
+            if (left?.isFinite() != true || right?.isFinite() != true || b.epoch - a.epoch != 3600L) {
                 direction = 0
                 lastChange = null
                 continue

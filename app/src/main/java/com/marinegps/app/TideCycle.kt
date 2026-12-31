@@ -81,7 +81,7 @@ internal fun tideDay(day: LocalDate, series: CoastSeries, history: CoastHistory,
         val first = a.first
         val last = b.first
         if (a.second == b.second ||
-            (first.epoch..last.epoch step 3600L).any { byHour[it]?.levelM == null }) null
+            (first.epoch..last.epoch step 3600L).any { byHour[it]?.levelM?.isFinite() != true }) null
         else LevelLeg(first.epoch, last.epoch, last.levelM!! - first.levelM!!)
     }
     // Keep the same vertical scale when switching dates within one forecast.

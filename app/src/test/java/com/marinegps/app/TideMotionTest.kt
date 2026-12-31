@@ -37,7 +37,7 @@ class TideMotionTest {
         val arabic = info.countdown(live,true)!!
         assertTrue(arabic.contains("4 ساعات و31 دقيقة"))
         assertTrue(arabic.contains("اليوم التالي"))
-        assertTrue(arabic.contains("4:00 AM"))
+        assertTrue(arabic.contains("4:00\u00A0AM"))
         assertTrue(info.countdown(at(2),false)!!.contains("5h"))
         assertNull(info.countdown(at(7),true))
         assertEquals("دقيقة",relativeDuration(15,true))

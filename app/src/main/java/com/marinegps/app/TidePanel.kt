@@ -1,8 +1,11 @@
 package com.marinegps.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -10,10 +13,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+
+private fun Double?.tideHeight() =
+    this?.let { if (abs(it) < .005) 0.0 else it }.measure("\u00A0m", 2)
 
 @Composable private fun LevelCurve(time: ReportTime, tide: TideDay, choose: (Long) -> Unit) {
     val levels = tide.levels
@@ -26,10 +35,11 @@ import kotlin.math.abs
     val cursor = time.epoch.localHour()
     val ar = LocalArabic.current
     val currentChoose by rememberUpdatedState(choose)
-    val start = time.epoch - cursor * 3600L
-    val marks = chartMarks(levels) { hourFraction(it+.5f,ar) }
+    val start = time.day.atStartOfDay(adenZone).toEpochSecond()
+    val marks = tide.turnMarks(ar)
     val description = if (ar) "منسوب البحر خلال اليوم" else "Daily sea level"
     Column {
+        DayHourAxis()
         Canvas(Modifier.fillMaxWidth().height(70.dp).semantics { contentDescription = description }
             .pointerInput(start,ar) {
                 detectTapGestures { tap ->
@@ -58,10 +68,74 @@ import kotlin.math.abs
             }
             drawMarks(marks,plots,marker,ink,cursor,::point)
         }
-        MarkCaptions(marks,if(ar)"أدنى منسوب" else "Min level",if(ar)"أعلى منسوب" else "Max level",
-            value={levels[it].measure(" m",2)},time={start+it*3600L},choose=choose)
+        if (marks.isNotEmpty()) {
+            TideTurnLabels(marks, start, levels, cursor, choose)
+        } else {
+            val message = if (tide.span == 0.0) {
+                if (ar) "المنسوب ثابت طوال اليوم" else "Steady level throughout the day"
+            } else {
+                if (ar) "لا تظهر قمة أو قاع في القراءات المتاحة." else "No high or low detected in the available readings."
+            }
+            Text(message, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
+        }
     }
-    DayHourAxis()
+}
+
+@Composable private fun TideTurnLabels(
+    marks: List<ChartMark>, start: Long, levels: List<Double?>, cursor: Int, choose: (Long) -> Unit
+) {
+    val ar = LocalArabic.current
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.labelMedium
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Keep consecutive turns together. Reflow rather than truncating times on
+        // small phones, with larger fonts, or when more than four turns occur.
+        val capacity = (maxWidth / (70.dp * fontScale)).toInt().coerceIn(1, 4)
+        val rows = (marks.size + capacity - 1) / capacity
+        val columns = (marks.size + rows - 1) / rows
+        Column {
+            if (rows == 1) {
+                Canvas(Modifier.fillMaxWidth().height(10.dp)) {
+                    marks.forEachIndexed { i, mark ->
+                        val center = (i + .5f) / columns
+                        drawLine(mark.kind.ink(colors.plots).copy(alpha = .65f),
+                            Offset(mark.x * size.width, 0f),
+                            Offset((if (ar) 1f - center else center) * size.width, size.height),
+                            1.dp.toPx())
+                    }
+                }
+            } else Spacer(Modifier.height(5.dp))
+            marks.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth()) {
+                    group.forEach { mark ->
+                        val epoch = start + mark.index * 3600L
+                        val high = mark.kind == MarkKind.HIGH
+                        val selected = mark.index == cursor
+                        val tint = mark.kind.ink(colors.plots)
+                        val name = if (ar) (if (high) "قمة المدّ" else "قاع الجزر")
+                            else if (high) "High tide" else "Low tide"
+                        Surface(
+                            modifier = Modifier.weight(1f).padding(2.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            color = tint.copy(alpha = if (selected) .15f else .06f),
+                            contentColor = colors.onSurface,
+                            border = if (selected) BorderStroke(1.dp, tint) else null
+                        ) {
+                            Column(Modifier.fillMaxWidth().selectable(selected, role = Role.Button) {
+                                choose(epoch)
+                            }.padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(name, style = style, color = tint, fontWeight = FontWeight.Bold)
+                                Text(ltrValue(epoch.clock()), style = style, fontWeight = FontWeight.Bold)
+                                Text(levels[mark.index].tideHeight(), style = style)
+                            }
+                        }
+                    }
+                    if (group.size < columns) Spacer(Modifier.weight((columns - group.size).toFloat()))
+                }
+            }
+        }
+    }
 }
 
 @Composable private fun TideGuide(folk: FolkTide?) {
@@ -130,23 +204,8 @@ import kotlin.math.abs
     var expanded by rememberSaveable { mutableStateOf(false) }
     val heading = folk?.label(ar) ?: l("المدّ والجزر","Tides")
     CoastPanel(heading + " • " + site.label(ar), SeaIcon.TIDE) {
-        if (spot.headline != boat) TipLine(spot.headline)
-        spot.detail?.let { Text(it.label(ar),style=MaterialTheme.typography.bodyMedium) }
-        if (spot.detail != null) Text(l("ابتعد عن تكسّر الموج. تحقّق من العمق محليًا.",
-            "Stay clear of breakers. Verify depth locally."), style=small, color=colors.onSurfaceVariant)
-        if (spot.headline != boat || spot.detail != null) HorizontalDivider()
-        if (hour == null || tide == null) {
-            Text(l("لا توجد توقعات بحرية لهذه الساعة. يبقى التقويم متاحًا دون إنترنت.",
-                "No marine forecast for this hour. The calendar works offline."), style = small)
-        } else {
-            if (!stale) MotionReading(motion,moment)
-            else Text(l("قراءات قديمة • لا عدّ تنازلي","Older readings • countdown paused"),style=small)
-            CoastReading(l("منسوب الماء","Sea level"),hour.levelM.measure(" m",2))
-            if (rate != null) {
-                val value = (if (rate > 0) "+" else "") + fmtPoint(rate * 100,1)
-                CoastReading(l("تغيّر المنسوب","Level change"),quantity(value,l("سم/ساعة","cm/h"),ar))
-            }
-        }
+        // Keep the graph and its buttons above variable-height guidance so
+        // that a tap on a past or future turn does not move the next button.
         if (tide != null && tide.levels.any { it != null }) {
             LevelCurve(time,tide,choose)
             if (tide.span != null) {
@@ -156,9 +215,29 @@ import kotlin.math.abs
                         l(" • وسيط ${tide.referenceDays} من آخر 14 يومًا"," • median of ${tide.referenceDays} of the past 14 days"), style = small)
                 }
             } else Text(l("تغطية اليوم جزئية، فلا نحسب المدى.","Partial day • range unavailable."), style = small)
-            Text(l("اضغط لتغيير الساعة. المنسوب تقديري بالنسبة للمتوسط العالمي، ولا يبيّن العمق.",
-                "Tap to select an hour. Levels refer to global mean sea level and do not indicate depth."), style = small)
+            Text(l("اضغط لاختيار الساعة. المواعيد تقريبية من قراءات كل ساعة. المنسوب بالنسبة للمتوسط العالمي ولا يبيّن العمق.",
+                "Tap to select an hour. Times are approximate, based on hourly readings. Levels are relative to global mean sea level, not depth."), style = small)
+            HorizontalDivider()
         }
+        val selectedLevel = tide?.levels?.get(time.epoch.localHour())
+        if (hour == null && selectedLevel != null) {
+            CoastReading(l("منسوب سابق من التوقعات المحفوظة","Earlier forecast level"), selectedLevel.tideHeight())
+        } else if (hour == null || tide == null) {
+            Text(l("لا توجد توقعات بحرية لهذه الساعة. يبقى التقويم متاحًا دون إنترنت.",
+                "No marine forecast for this hour. The calendar works offline."), style = small)
+        } else {
+            if (!stale) MotionReading(motion,moment)
+            else Text(l("قراءات قديمة • لا عدّ تنازلي","Older readings • countdown paused"),style=small)
+            CoastReading(l("منسوب الماء","Sea level"),hour.levelM.tideHeight())
+            if (rate != null) {
+                val value = (if (rate > 0) "+" else "") + fmtPoint(rate * 100,1)
+                CoastReading(l("تغيّر المنسوب","Level change"),quantity(value,l("سم/ساعة","cm/h"),ar))
+            }
+        }
+        if (spot.headline != boat) TipLine(spot.headline)
+        spot.detail?.let { Text(it.label(ar),style=MaterialTheme.typography.bodyMedium) }
+        if (spot.detail != null) Text(l("ابتعد عن تكسّر الموج. تحقّق من العمق محليًا.",
+            "Stay clear of breakers. Verify depth locally."), style=small, color=colors.onSurfaceVariant)
         if (usesRange && tide?.span != null) Text(l("حسّن مدى المنسوب تقدير مصيدك في اختبار آخر أربعة أيام صيد، فدخل في المقارنة الشخصية.",
             "Level range improved the estimate on your last four fishing dates and is included in personal comparisons."), style = small)
         val record = remember(profile,samples,lunar,time.day) { tideCatch(samples,sky?.phaseIndex,time.day) }
@@ -185,15 +264,8 @@ import kotlin.math.abs
                 else l("تفاصيل المدّ ودليل الأيام الهجرية","Tide details & Hijri guide"))
         }
         if (expanded) {
-            if (tide != null && tide.turns.isNotEmpty()) {
-                Text(l("مواعيد المدّ والجزر التقريبية","Modeled tide turns"),style=MaterialTheme.typography.labelLarge)
-                tide.turns.forEach { (turn,high) ->
-                    CoastReading(if (high) l("مدّ","High water") else l("جزر","Low water"),
-                        ltrValue(turn.epoch.clock()) + " · " + turn.levelM.measure(" m",2))
-                }
-                Text(l("تقديرات بالساعة، لا تصلح لتخطيط الملاحة الساحلية.",
-                    "Hourly estimates. Use official tide tables for navigation."),style=small)
-            }
+            Text(l("هذه التقديرات لا تصلح لتخطيط الملاحة الساحلية. راجع جداول المدّ الرسمية.",
+                "Use official tide tables for navigation."),style=small)
             if (site == coastSites[0] || site == coastSites[1] || site == coastSites[12])
                 SourceLink(l("جدول ميناء عدن الرسمي (إنترنت)", "Port of Aden tide tables (online)"),
                     "https://www.portofaden.net/ar/tides")

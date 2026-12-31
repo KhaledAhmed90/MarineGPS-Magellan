@@ -26,6 +26,13 @@ import java.util.Locale
 internal enum class MarkKind { LOW, HIGH, SINGLE, CONSTANT }
 internal data class ChartMark(val index: Int, val kind: MarkKind, val x: Float)
 
+// Keep all reversals in time order, including repeated highs or lows at the same level.
+// The tide curve, its selected hour and these marks all use Aden's 24 hourly slots.
+internal fun TideDay.turnMarks(ar: Boolean) = turns.map { (sample, high) ->
+    val hour = sample.epoch.localHour()
+    ChartMark(hour, if (high) MarkKind.HIGH else MarkKind.LOW, hourFraction(hour + .5f, ar))
+}
+
 // Use the plotted samples, not the axis limits. A tie keeps its first hour,
 // independently of reading direction or the current selection.
 internal fun chartMarks(values: List<Number?>, x: (Int)->Float): List<ChartMark> {
@@ -60,7 +67,7 @@ internal fun DrawScope.drawMarks(
 ) {
     val dots=marks.filter { it.kind!=MarkKind.CONSTANT }
         .mapNotNull { m -> point(m.index)?.let { m to it } }
-    val nearest=if(dots.size==2) (dots[0].second-dots[1].second).getDistance() else Float.MAX_VALUE
+    val nearest=dots.zipWithNext { a,b -> (a.second-b.second).getDistance() }.minOrNull() ?: Float.MAX_VALUE
     val radius=minOf(3.8.dp.toPx(),nearest*.41f)
     for ((mark,p) in dots) {
         val color=mark.kind.ink(plots)

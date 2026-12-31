@@ -339,8 +339,12 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
     // the content when landscape or large text leaves little vertical space.
     val config = LocalConfiguration.current
     val pinClock = config.screenHeightDp / config.fontScale >= 500
+    val tide = remember(day,series,historical,now.adenDate(),hours.isEmpty()) {
+        if (series == null || hours.isEmpty()) null else tideDay(day,series,historical,now)
+    }
+    val earlierLevel = hour == null && tide?.levels?.get(time.epoch.localHour()) != null
     if (pinClock) {
-        ReportClock(time, ::stepHour)
+        ReportClock(time, ::stepHour, earlierLevel)
         Spacer(Modifier.height(6.dp))
     }
     val warning = coastWarning(state, ar)
@@ -349,7 +353,7 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
     }
     LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (!pinClock) item("clock") { ReportClock(time, ::stepHour) }
+        if (!pinClock) item("clock") { ReportClock(time, ::stepHour, earlierLevel) }
         item("site") {
             CoastStatusText(state, now,warningPinned=pinClock)
             SitePicker(state, model, fix)
@@ -375,11 +379,8 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
             else FishingDayCard(chart,time,now,channel,stale,warningLocal,buffer,boat,layer,::choose)
         }
         item("tide") {
-            val tide = remember(day,series,historical,now.adenDate(),hours.isEmpty()) {
-                if (series == null || hours.isEmpty()) null else tideDay(day,series,historical,now)
-            }
             TidePanel(site,time,sky,hour,conditions?.tideRate,motion,moment,boat,tide,stale,profile,samples,
-                pattern?.usesRange == true,::choose)
+                pattern?.usesRange == true,::stepHour)
         }
         item("options") {
             PlanOptions(learning,{learning=it;settings.edit().putBoolean("learnTrips",it).apply()},

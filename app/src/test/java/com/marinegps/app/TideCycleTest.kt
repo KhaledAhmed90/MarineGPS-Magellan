@@ -45,6 +45,58 @@ class TideCycleTest {
         assertEquals(listOf(at(1),at(3),at(5)),result.legs.map { it.start })
         assertEquals(listOf(at(3),at(5),at(7)),result.legs.map { it.end })
         assertArrayEquals(doubleArrayOf(.8,-1.9,2.1),result.legs.map { it.change }.toDoubleArray(),1e-9)
+        val marks = result.turnMarks(true)
+        assertEquals(listOf(1,3,5,7),marks.map { it.index })
+        assertEquals(listOf(1.3,2.1,.2,2.3),marks.map { result.levels[it.index] })
+    }
+
+    @Test fun equalHighsAndLowsRemainDistinctAndOnlyCoordinatesAreMirrored() {
+        val rows = (-1..24).map { row(it, when (Math.floorMod(it,12)) {
+            0 -> 1.2
+            6 -> -.4
+            else -> .0
+        }) }
+        val result = tideDay(day,CoastSeries(rows,0.0,0.0),emptyMap(),at(16))
+        val en = result.turnMarks(false)
+        val ar = result.turnMarks(true)
+        assertEquals(listOf(0,6,12,18),ar.map { it.index })
+        assertEquals(listOf(MarkKind.HIGH,MarkKind.LOW,MarkKind.HIGH,MarkKind.LOW),ar.map { it.kind })
+        assertEquals(listOf("12:00 AM","6:00 AM","12:00 PM","6:00 PM"),result.turns.map { it.first.epoch.clock() })
+        for ((a,b) in ar.zip(en)) {
+            assertEquals(a.index,chartHour(a.x,true))
+            assertEquals(a.index,chartHour(b.x,false))
+            assertEquals(a.kind,b.kind)
+            assertEquals(1f,a.x+b.x,.00001f)
+        }
+    }
+
+    @Test fun midnightPlateauBelongsToItsFirstHourAndNeedsBothSides() {
+        val run = CoastSeries(listOf(row(22,.5),row(23,.9),row(24,.9),row(25,.4),row(26,.6)),.0,.0)
+        val today = tideDay(day,run,emptyMap(),zero)
+        val tomorrow = tideDay(day.plusDays(1),run,emptyMap(),zero)
+        assertEquals(listOf(23),today.turnMarks(true).map { it.index })
+        assertEquals(listOf(1),tomorrow.turnMarks(true).map { it.index })
+        assertEquals(MarkKind.LOW,tomorrow.turnMarks(true).single().kind)
+        assertTrue(tideDay(day,run.copy(hours=run.hours.take(3)),emptyMap(),zero).turnMarks(true).isEmpty())
+    }
+
+    @Test fun masksGapsAndNeverManufacturesTurnsFromDayLimits() {
+        for (gap in listOf(null,Double.NaN,Double.NEGATIVE_INFINITY)) {
+            val run = series(.1,.5,.2,gap,.0,-.3,.2)
+            val result = tideDay(day,run,emptyMap(),zero)
+            assertEquals(listOf(1,5),result.turnMarks(false).map { it.index })
+            assertTrue(result.legs.isEmpty())
+        }
+        for (run in listOf(series(.1),series(.1,.1,.1),series(.2,.5,.9),series(.9,.6,.2))) {
+            assertTrue(tideDay(day,run,emptyMap(),zero).turnMarks(false).isEmpty())
+        }
+    }
+
+    @Test fun noFixedLimitOnDailyTurns() {
+        val run = CoastSeries((-1..24).map { row(it,if(it%2==0) .2 else .4) },.0,.0)
+        val marks = tideDay(day,run,emptyMap(),zero).turnMarks(true)
+        assertEquals((0..23).toList(),marks.map { it.index })
+        assertEquals(12,marks.count { it.kind == MarkKind.HIGH })
     }
 
     @Test fun flatStretchNeedsAReversalAndBothSidesOfATurn() {

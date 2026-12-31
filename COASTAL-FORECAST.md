@@ -14,7 +14,11 @@ The last update is the time of the successful local download. Both responses mus
 
 ## Reading the daily report
 
-**Chart markers.** Red dots identify the lowest displayed reading and blue dots the highest. Tap the caption under a dot to select its hour. Times use Aden time, with the date included when the wind or wave forecast spans multiple days. The level chart and the three fishing rows use only the selected day. On the boat row, taller bars represent relatively calmer conditions. Red bars still indicate high risk. A blue dot on a high wave or strong wind identifies a maximum regardless of boat suitability.
+**Tide chart.** Every modeled high water (blue) and low water (red) on the selected Aden date has a dot and a selectable time and level in metres. The cards follow time order from the right in Arabic and from the left in English. Selecting an earlier hour shows its saved level and marks the clock as past. Readings are hourly, so turn times are approximate.
+
+The chart and the tide countdown use the same reversals. Separate peaks and troughs at the same height each appear. A flat crest or trough uses its first hour once the reversal is visible. Adjacent dates can confirm a turn at midnight or 11 PM. Missing readings and forecast endpoints cannot confirm a turn by themselves. The daily range remains the difference between the highest and lowest readings of a complete day.
+
+**Other chart markers.** Red dots identify the lowest displayed reading and blue dots the highest. Tap the caption under a dot to select its hour. Times use Aden time, with the date included when the wind or wave forecast spans multiple days. The three fishing rows use only the selected day. On the boat row, taller bars represent relatively calmer conditions. Red bars still indicate high risk. A blue dot on a high wave or strong wind identifies a maximum regardless of boat suitability.
 
 Only available values count. Tied extremes use the earliest matching hour in the series. Flat series show a steady reading and a lone reading gets a single time. Unrated bars do not count as lows. The catch comparison highlights the lowest and highest catch rates across pressure bands with logged effort, including genuine zero catches. Tied bands share the marker.
 
@@ -88,7 +92,8 @@ Data from [Open-Meteo](https://open-meteo.com/en/licence), ECMWF, NOAA/NCEP, Mé
 
 ## Preview checks
 
-- Switch wind and wave tabs and tap both captions, including near midnight and at the ends of the plot. Check that adjacent extrema do not overlap on narrow screens. Compare the level dots against the selected day even when the graph scale covers more days. Check flat, sparse and missing data and both chart themes.
+- Check every high and low on the tide chart against the hourly levels for the selected date, including equal peaks, midnight, partial coverage and gaps. Tap each turn, including earlier hours. Check Arabic and English order, signed levels, the clock and the selection ring. Check wrapping with more than four turns and large text.
+- Switch wind and wave tabs and tap both captions, including near midnight and at the ends of the plot. Check that adjacent extrema do not overlap on narrow screens. Check flat, sparse and missing data and both chart themes.
 
 - Switch language independently of the phone. Tap the first and last bars and level points. Check AM/PM, both wind units and geographical arrows on a narrow screen.
 - On a fresh open, scroll to a reading, press Next and Previous, and check the card and scroll offset. Repeat with model details expanded, offline and near the end of coverage. A clock outside the saved interval keeps the section labels and shows dashes until a covered hour is selected.
