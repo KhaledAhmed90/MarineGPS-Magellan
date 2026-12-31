@@ -17,44 +17,49 @@ import kotlin.math.abs
 
 @Composable private fun LevelCurve(time: ReportTime, tide: TideDay, choose: (Long) -> Unit) {
     val levels = tide.levels
-    val valid = levels.filterNotNull()
     val low = tide.scale?.start ?: return
     val high = tide.scale.endInclusive
     val ink = MaterialTheme.colorScheme.onSurface
     val marker = MaterialTheme.colorScheme.surface
-    val sea = MaterialTheme.colorScheme.plots.sea
+    val plots = MaterialTheme.colorScheme.plots
+    val sea = plots.sea
     val cursor = time.epoch.localHour()
     val ar = LocalArabic.current
     val currentChoose by rememberUpdatedState(choose)
     val start = time.epoch - cursor * 3600L
-    val range = valid.minOrNull().measure(" m", 2) + " – " + valid.maxOrNull().measure(" m", 2)
-    val description = if (LocalArabic.current) "منسوب البحر خلال اليوم $range" else "Daily sea level $range"
-    Canvas(Modifier.fillMaxWidth().height(62.dp).semantics { contentDescription = description }
-        .pointerInput(start,ar) {
-            detectTapGestures { tap ->
-                val hour = chartHour(tap.x / size.width,ar)
-                currentChoose(start + hour * 3600L)
+    val marks = chartMarks(levels) { hourFraction(it+.5f,ar) }
+    val description = if (ar) "منسوب البحر خلال اليوم" else "Daily sea level"
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(70.dp).semantics { contentDescription = description }
+            .pointerInput(start,ar) {
+                detectTapGestures { tap ->
+                    val hour = chartHour(tap.x / size.width,ar)
+                    currentChoose(start + hour * 3600L)
+                }
+            }) {
+            val step = size.width / 24
+            val pad = 8.dp.toPx()
+            fun point(i: Int) = levels.getOrNull(i)?.let {
+                val fraction = if (high == low) .5f else ((it - low) / (high - low)).toFloat()
+                Offset(hourFraction(i + .5f,ar) * size.width, pad + (1f - fraction) * (size.height - 2 * pad))
             }
-        }) {
-        val step = size.width / 24
-        val pad = 7.dp.toPx()
-        fun point(i: Int) = levels.getOrNull(i)?.let {
-            val fraction = if (high == low) .5f else ((it - low) / (high - low)).toFloat()
-            Offset(hourFraction(i + .5f,ar) * size.width, pad + (1f - fraction) * (size.height - 2 * pad))
+            for (i in 0..23) {
+                if (i % 6 == 0) drawLine(ink.copy(alpha = .14f), Offset(hourFraction(i.toFloat(),ar)*size.width,0f), Offset(hourFraction(i.toFloat(),ar)*size.width,size.height))
+                val x = hourFraction(i + .5f,ar) * size.width
+                if (i == cursor) drawLine(ink.copy(alpha = .12f), Offset(x,0f), Offset(x,size.height), .92f*step)
+                val p = point(i) ?: continue
+                drawLine(sea.copy(alpha = .15f), p, Offset(p.x,size.height), step*.72f)
+                point(i-1)?.let { drawLine(sea, it, p, 2.dp.toPx()) }
+                drawCircle(sea, 1.6.dp.toPx(), p)
+            }
+            point(cursor)?.let {
+                drawCircle(ink, 5.dp.toPx(), it)
+                drawCircle(marker, 3.dp.toPx(), it)
+            }
+            drawMarks(marks,plots,marker,ink,cursor,::point)
         }
-        for (i in 0..23) {
-            if (i % 6 == 0) drawLine(ink.copy(alpha = .14f), Offset(hourFraction(i.toFloat(),ar)*size.width,0f), Offset(hourFraction(i.toFloat(),ar)*size.width,size.height))
-            val x = hourFraction(i + .5f,ar) * size.width
-            if (i == cursor) drawLine(ink.copy(alpha = .12f), Offset(x,0f), Offset(x,size.height), .92f*step)
-            val p = point(i) ?: continue
-            drawLine(sea.copy(alpha = .15f), p, Offset(p.x,size.height), step*.72f)
-            point(i-1)?.let { drawLine(sea, it, p, 2.dp.toPx()) }
-            drawCircle(sea, 1.6.dp.toPx(), p)
-        }
-        point(cursor)?.let {
-            drawCircle(ink, 5.dp.toPx(), it)
-            drawCircle(marker, 3.dp.toPx(), it)
-        }
+        MarkCaptions(marks,if(ar)"أدنى منسوب" else "Min level",if(ar)"أعلى منسوب" else "Max level",
+            value={levels[it].measure(" m",2)},time={start+it*3600L},choose=choose)
     }
     DayHourAxis()
 }

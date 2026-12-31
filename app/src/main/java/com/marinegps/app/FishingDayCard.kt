@@ -49,6 +49,19 @@ internal fun BoatRisk.title(ar: Boolean): String = when (this) {
 internal fun ActivitySlot.windLabel(ar: Boolean): String =
     sea?.reading?.strongerWind?.let { quantity(fmtPoint(it,1),"kn",ar) } ?: "—"
 
+// Preserve the visual ordering used by the bars. Gray placeholder bars have
+// no measurement, and a taller boat bar always represents calmer conditions.
+internal fun ActivitySlot.barValue(index:Int): Float? = when(index) {
+    0 -> signal
+    1 -> when(sea?.risk) {
+        BoatRisk.HIGH -> .20f
+        BoatRisk.CAUTION -> .28f+(sea.ease ?: .5f)*.18f
+        BoatRisk.LOWER -> .50f+(sea.ease ?: .5f)*.50f
+        else -> null
+    }
+    else -> combined
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun WeatherStrip(
     chart: TripPlan, index: Int, cursor: Int, choose: (Long)->Unit
@@ -116,45 +129,61 @@ internal fun ActivitySlot.windLabel(ar: Boolean): String =
     }
     val nowChoose by rememberUpdatedState(choose)
     val slots by rememberUpdatedState(chart.slots)
-    Canvas(Modifier.fillMaxWidth().height(46.dp).semantics { contentDescription = "$title · $note" }
-        .pointerInput(ar){ detectTapGestures { tap ->
-            val n=chartHour(tap.x / size.width,ar)
-            nowChoose(slots[n].epoch)
-        } }) {
-        val step=size.width/24
-        chart.slots.forEachIndexed { i,s ->
-            val x=hourFraction(i+.5f,ar)*size.width
-            val align=s.combined
-            val ease=s.sea?.ease ?: .5f
-            val (tint,value)=when(index) {
-                0->if(s.signal==null) grey to .05f else lerp(plots.weakSignal,violet,s.signal) to s.signal
-                1->when(s.sea?.risk){
-                    BoatRisk.HIGH -> red to .20f
-                    BoatRisk.CAUTION -> lerp(amber,red,(1-ease)*.35f) to (.28f+ease*.18f)
-                    BoatRisk.LOWER -> lerp(blue,green,ease) to (.50f+ease*.5f)
-                    else -> grey to .05f
+    val values=chart.slots.map { it.barValue(index) }
+    val marks=chartMarks(values) { hourFraction(it+.5f,ar) }
+    val surface=MaterialTheme.colorScheme.surface
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(54.dp).semantics { contentDescription = "$title · $note" }
+            .pointerInput(ar){ detectTapGestures { tap ->
+                val n=chartHour(tap.x / size.width,ar)
+                nowChoose(slots[n].epoch)
+            } }) {
+            val step=size.width/24
+            val bottom=size.height-8.dp.toPx()
+            fun barHeight(i:Int)=(size.height-16.dp.toPx())*(.10f+.9f*(values[i] ?: .05f))
+            chart.slots.forEachIndexed { i,s ->
+                val x=hourFraction(i+.5f,ar)*size.width
+                val align=s.combined
+                val ease=s.sea?.ease ?: .5f
+                val tint=when(index) {
+                    0->if(s.signal==null) grey else lerp(plots.weakSignal,violet,s.signal)
+                    1->when(s.sea?.risk){
+                        BoatRisk.HIGH -> red
+                        BoatRisk.CAUTION -> lerp(amber,red,(1-ease)*.35f)
+                        BoatRisk.LOWER -> lerp(blue,green,ease)
+                        else -> grey
+                    }
+                    else->when {
+                        align==null -> grey
+                        s.risk==BoatRisk.CAUTION -> amber.copy(alpha=plots.weakCautionAlpha+(1f-plots.weakCautionAlpha)*align)
+                        else -> lerp(plots.weakOverlap,green,align)
+                    }
                 }
-                else->when {
-                    align==null -> grey to .05f
-                    s.risk==BoatRisk.CAUTION -> amber.copy(alpha=plots.weakCautionAlpha+(1f-plots.weakCautionAlpha)*align) to align
-                    else -> lerp(plots.weakOverlap,green,align) to align
-                }
+                val h=barHeight(i)
+                if (i%6==0) drawLine(grey,Offset(hourFraction(i.toFloat(),ar)*size.width,1f),Offset(hourFraction(i.toFloat(),ar)*size.width,size.height-5.dp.toPx()),1f)
+                if (i==cursor) drawRoundRect(ink.copy(alpha=.14f), Offset(x-.49f*step,0f),
+                    Size(.98f*step,size.height),CornerRadius(4.dp.toPx()))
+                drawRoundRect(tint,Offset(x-step*.36f,bottom-h),
+                    Size(.72f*step,h),CornerRadius(step*.23f))
+                if (i==cursor) drawCircle(ink,2.3.dp.toPx(),Offset(x,size.height-2.5.dp.toPx()))
             }
-            val h=(size.height-10.dp.toPx())*(.10f+.9f*value)
-            if (i%6==0) drawLine(grey,Offset(hourFraction(i.toFloat(),ar)*size.width,1f),Offset(hourFraction(i.toFloat(),ar)*size.width,size.height-5.dp.toPx()),1f)
-            if (i==cursor) drawRoundRect(ink.copy(alpha=.14f), Offset(x-.49f*step,0f),
-                Size(.98f*step,size.height),CornerRadius(4.dp.toPx()))
-            drawRoundRect(tint,Offset(x-step*.36f,size.height-6.dp.toPx()-h),
-                Size(.72f*step,h),CornerRadius(step*.23f))
-            if (i==cursor) drawCircle(ink,2.3.dp.toPx(),Offset(x,size.height-2.5.dp.toPx()))
+            if (index==2) chart.choices.forEach { pick ->
+                val dayStart=chart.slots.first().epoch
+                val start=(pick.start-dayStart)/3600f
+                val duration=(pick.end-pick.start)/3600f
+                drawRoundRect(if(pick.risk==BoatRisk.LOWER)green else amber,
+                    Offset(step*(if(ar)24f-start-duration else start),size.height-6.dp.toPx()),Size(step*duration,2.5.dp.toPx()),CornerRadius(1.dp.toPx()))
+            }
+            drawMarks(marks,plots,surface,ink,cursor) { i ->
+                Offset(hourFraction(i+.5f,ar)*size.width,bottom-barHeight(i))
+            }
         }
-        if (index==2) chart.choices.forEach { pick ->
-            val dayStart=chart.slots.first().epoch
-            val start=(pick.start-dayStart)/3600f
-            val duration=(pick.end-pick.start)/3600f
-            drawRoundRect(if(pick.risk==BoatRisk.LOWER)green else amber,
-                Offset(step*(if(ar)24f-start-duration else start),size.height-6.dp.toPx()),Size(step*duration,2.5.dp.toPx()),CornerRadius(1.dp.toPx()))
+        val names=when(index) {
+            0 -> l("أضعف إشارة","Weakest signal") to l("أقوى إشارة","Strongest signal")
+            1 -> l("الأقل هدوءًا","Least calm") to l("الأكثر هدوءًا","Calmest")
+            else -> l("أقل توافق","Lowest match") to l("أعلى توافق","Highest match")
         }
+        MarkCaptions(marks,names.first,names.second,time={chart.slots[it].epoch},choose=choose)
     }
 }
 
@@ -256,9 +285,11 @@ internal fun ActivitySlot.windLabel(ar: Boolean): String =
             HorizontalDivider()
             for (i in 0..2) WeatherStrip(chart,i,cursor,choose)
             DayHourAxis()
-            Text(l("الأعلى أقوى أو أهدأ • البرتقالي حذر • الأحمر خطر • الرمادي بلا ترشيح",
-                "Taller = stronger or calmer • amber caution • red danger • gray unrated"),
+            Text(l("الأعمدة الأعلى أقوى أو أهدأ • البرتقالي حذر • العمود الأحمر خطر • الرمادي بلا ترشيح",
+                "Taller bars mean stronger or calmer • amber caution • red bars danger • gray unrated"),
                 style=MaterialTheme.typography.bodySmall)
+            Text(l("اضغط على التسمية لاختيار الساعة. عند التساوي نعرض أول وقت.",
+                "Tap a label to select the hour. Ties show the first time."),style=MaterialTheme.typography.bodySmall)
             if (buffer>0) Text(l("يشمل الفحص $buffer دقيقة لكل اتجاه","Includes $buffer min each way"),
                 style=MaterialTheme.typography.bodySmall)
             Text(l("التوقعات تقديرية والرزق من الله. تحقّق من تحذيرات البحر قبل الخروج.",

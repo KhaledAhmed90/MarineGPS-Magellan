@@ -57,4 +57,12 @@ class MarineThemeTest {
         assertEquals(Color(0xFFC7A5FF), plots.fish)
         assertEquals(Color(0xFF42A5F5), plots.satellite(1))
     }
+
+    @Test fun extremeLabelsAreReadableAgainstBothChartThemes() {
+        for (theme in listOf(MarineDay,MarineNight)) with(theme) {
+            for (color in listOf(plots.minimum,plots.maximum)) {
+                for (bg in listOf(surface,surfaceContainer,surfaceContainerHighest)) contrast(color,bg)
+            }
+        }
+    }
 }

@@ -14,6 +14,10 @@ The last update is the time of the successful local download. Both responses mus
 
 ## Reading the daily report
 
+**Chart markers.** Red dots identify the lowest displayed reading and blue dots the highest. Tap the caption under a dot to select its hour. Times use Aden time, with the date included when the wind or wave forecast spans multiple days. The level chart and the three fishing rows use only the selected day. On the boat row, taller bars represent relatively calmer conditions. Red bars still indicate high risk. A blue dot on a high wave or strong wind identifies a maximum regardless of boat suitability.
+
+Only available values count. Tied extremes use the earliest matching hour in the series. Flat series show a steady reading and a lone reading gets a single time. Unrated bars do not count as lows. The catch comparison highlights the lowest and highest catch rates across pressure bands with logged effort, including genuine zero catches. Tied bands share the marker.
+
 **Daily and period grades.** The four fish in the summary express weak, fair, good or excellent fishing conditions. Each lunar window is listed once with separate activity evidence and boat eligibility. A window spanning midnight shows its full times on both days. Only the part on the selected civil date enters each day's calculation. The day averages the ordinal scores of rated windows weighted by those durations, rounded to the nearest level, including elapsed periods. Unknown periods have no weight. Incomplete coverage caps the result at good. The chart still highlights only the top eligible boat periods. High risk, darkness, expired windows, travel time, the strait and the advisory switch can disqualify a period even with a strong signal.
 
 The following are experimental presentation rules for this app. There is no calibrated catch probability for Aden.
@@ -83,6 +87,8 @@ Without usable catch comparisons, the pressure indicator reports stability. The 
 Data from [Open-Meteo](https://open-meteo.com/en/licence), ECMWF, NOAA/NCEP, Météo-France and Copernicus Marine. The app converts times and units and derives turning points and relative rankings. Check [terms](https://open-meteo.com/en/terms) and weighted request limits before wider rollout. Public endpoints are for non-commercial use.
 
 ## Preview checks
+
+- Switch wind and wave tabs and tap both captions, including near midnight and at the ends of the plot. Check that adjacent extrema do not overlap on narrow screens. Compare the level dots against the selected day even when the graph scale covers more days. Check flat, sparse and missing data and both chart themes.
 
 - Switch language independently of the phone. Tap the first and last bars and level points. Check AM/PM, both wind units and geographical arrows on a narrow screen.
 - On a fresh open, scroll to a reading, press Next and Previous, and check the card and scroll offset. Repeat with model details expanded, offline and near the end of coverage. A clock outside the saved interval keeps the section labels and shows dashes until a covered hour is selected.

@@ -52,6 +52,8 @@ internal val ColorScheme.isDay get() = surface.luminance() > .4f
 // Canvas drawings do not inherit Material colors. Keep the existing night
 // markers while using deeper, less saturated inks against the daytime canvas.
 internal class PlotInks(day: Boolean) {
+    val minimum = if (day) Color(0xFF982E38) else Color(0xFFFF8589)
+    val maximum = if (day) Color(0xFF205783) else Color(0xFF83C9FF)
     val fish = if (day) Color(0xFF625782) else Color(0xFFC7A5FF)
     val sea = if (day) Color(0xFF3A6280) else Color(0xFF76C1FC)
     val weakSignal = sea.copy(alpha = if (day) .78f else .42f)

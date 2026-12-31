@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
@@ -149,43 +148,60 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
     }
 }
 
-@Composable private fun ForecastTrend(hours: List<CoastHour>, selected: Int, units: String) {
-    if (hours.size < 2) return
+@Composable private fun ForecastTrend(hours: List<CoastHour>, selected: Int, units: String, choose:(Long)->Unit) {
+    if (hours.isEmpty()) return
     val ar = LocalArabic.current
     var waves by rememberSaveable { mutableStateOf(false) }
     val values = hours.map { if (waves) it.waveM else it.windKn }
-    val top = values.filterNotNull().maxOrNull()?.takeIf { it > 0 } ?: return
+    val top = values.filterNotNull().maxOrNull()?.takeIf { it > 0 } ?: 1.0
+    fun fraction(i:Int): Float {
+        if (values.size==1) return .5f
+        val p=i.toFloat()/values.lastIndex
+        return if (ar) 1f-p else p
+    }
+    val marks=chartMarks(values,::fraction)
+    val scheme=MaterialTheme.colorScheme
     val ink = MaterialTheme.colorScheme.primary
     val guide = MaterialTheme.colorScheme.outlineVariant
     val cursor = MaterialTheme.colorScheme.onSurface
-    val upper = if (waves) top.measure(" m", 2) else top.knots(units, ar)
-    val value = if (waves) values.getOrNull(selected).measure(" m", 2) else values.getOrNull(selected).knots(units, ar)
+    fun reading(i:Int) = if (waves) values.getOrNull(i).measure(" m", 2) else values.getOrNull(i).knots(units, ar)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(!waves, { waves = false }, label = { Text(if (ar) "الرياح" else "Wind") })
         FilterChip(waves, { waves = true }, label = { Text(if (ar) "الموج" else "Waves") })
-        Text(value, style = MaterialTheme.typography.titleMedium, color = ink)
+        Column(Modifier.weight(1f)) {
+            Text(reading(selected), style = MaterialTheme.typography.titleMedium, color = ink)
+            Text(if (waves) "MFWAM" else "IFS", style=MaterialTheme.typography.labelSmall)
+        }
     }
-    Text((if (waves) "MFWAM" else "IFS") + (if (ar) "  ·  أقصى قيمة " else "  ·  Peak ") + upper,
-        style = MaterialTheme.typography.bodySmall)
-    Canvas(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 10.dp, vertical = 6.dp)) {
-        fun x(i: Int): Float {
-            val p = i.toFloat() / values.lastIndex
-            return size.width * (if (layoutDirection == LayoutDirection.Rtl) 1f-p else p)
+    if (marks.isEmpty()) {
+        Text(if(ar)"لا توجد قراءات متاحة" else "No readings available",style=MaterialTheme.typography.bodySmall)
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal=9.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(84.dp)) {
+            val pad=8.dp.toPx()
+            fun x(i: Int) = size.width*fraction(i)
+            fun point(i: Int) = values[i]?.let { Offset(x(i), pad+(size.height-2*pad)*(1f-(it/top).toFloat())) }
+            for (i in 0..2) {
+                val y = pad+(size.height-2*pad)*i/2
+                drawLine(guide, Offset(0f,y), Offset(size.width,y), 1.dp.toPx())
+            }
+            for (i in 1..values.lastIndex) {
+                val a = point(i-1) ?: continue
+                val b = point(i) ?: continue
+                drawLine(ink, a, b, 2.dp.toPx(), StrokeCap.Round)
+            }
+            if (selected in values.indices) {
+                drawLine(cursor, Offset(x(selected),0f), Offset(x(selected),size.height), 1.dp.toPx())
+                point(selected)?.let { drawCircle(cursor, 4.dp.toPx(), it) }
+            }
+            drawMarks(marks,scheme.plots,scheme.surface,cursor,selected,::point)
         }
-        fun point(i: Int) = values[i]?.let { Offset(x(i), size.height * (1f - (it/top).toFloat())) }
-        for (i in 0..2) {
-            val y = size.height * i / 2
-            drawLine(guide, Offset(0f,y), Offset(size.width,y), 1.dp.toPx())
-        }
-        for (i in 1..values.lastIndex) {
-            val a = point(i-1) ?: continue
-            val b = point(i) ?: continue
-            drawLine(ink, a, b, 2.dp.toPx(), StrokeCap.Round)
-        }
-        if (selected in values.indices) {
-            drawLine(cursor, Offset(x(selected),0f), Offset(x(selected),size.height), 1.dp.toPx())
-            point(selected)?.let { drawCircle(cursor, 4.dp.toPx(), it) }
-        }
+        MarkCaptions(marks,
+            if(ar) (if(waves)"أدنى موج" else "أخف رياح") else if(waves)"Min wave" else "Min wind",
+            if(ar) (if(waves)"أعلى موج" else "أقوى رياح") else if(waves)"Max wave" else "Max wind",
+            value=::reading,time={hours[it].epoch},multipleDays=hours.first().epoch.adenDate()!=hours.last().epoch.adenDate(),
+            choose=choose)
     }
 }
 
@@ -415,7 +431,7 @@ private fun Double?.knots(units: String, ar: Boolean) = this?.let { localizedSpe
                     Text(label("بُعد الخلية عن المنطقة • الرياح ","Grid offset • wind ") +
                         series.windKm.measure(" km")+label("  البحر ","  sea ")+series.seaKm.measure(" km"),
                         style=MaterialTheme.typography.bodySmall)
-                    ForecastTrend(hours, selected, units)
+                    ForecastTrend(hours, selected, units,::choose)
                     if (hours.size>1 && selected>=0) Slider(value=selected.toFloat(),
                         onValueChange={ choose(hours[kotlin.math.round(it).toInt()].epoch) },
                         valueRange=0f..hours.lastIndex.toFloat(), steps=hours.size-2)

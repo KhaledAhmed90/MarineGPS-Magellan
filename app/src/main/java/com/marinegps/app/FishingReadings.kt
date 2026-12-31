@@ -1,6 +1,6 @@
 package com.marinegps.app
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -105,7 +108,13 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
 
 @Composable private fun PressureComparison(records: Map<PressureBand, CatchHistory>, selected: PressureBand) {
     val ar = LocalArabic.current
-    val maxRate = records.values.mapNotNull { it.fishPerHour }.maxOrNull() ?: return
+    val rates=PressureBand.entries.map { records[it]?.fishPerHour }
+    val maxRate=rates.filterNotNull().maxOrNull() ?: return
+    val scheme=MaterialTheme.colorScheme
+    val marks=chartMarks(rates) { i ->
+        val part=if(maxRate>0) (rates[i]!!/maxRate).toFloat() else 0f
+        if(ar) 1f-part else part
+    }.filter { it.kind==MarkKind.LOW || it.kind==MarkKind.HIGH }
     Text(if (ar) "مصيدك ضمن 25 كم • سمكة في الساعة" else "Your catch within 25 km • fish per hour",
         style=MaterialTheme.typography.labelLarge)
     PressureBand.entries.forEach { band ->
@@ -122,11 +131,22 @@ private fun PressureBand.title(ar: Boolean): String = when (this) {
                 Text(value, fontWeight=FontWeight.Bold, color=tint)
                 Text((if (ar) "رحلات " else "Trips ") + record.trips, style=MaterialTheme.typography.bodySmall)
             }
-            Box(Modifier.fillMaxWidth().height(5.dp).background(tint.copy(alpha=.13f),RoundedCornerShape(3.dp))) {
-                if (rate != null && rate > 0) {
-                    Box(Modifier.fillMaxWidth((rate / maxRate).toFloat()).fillMaxHeight()
-                        .background(tint,RoundedCornerShape(3.dp)))
+            val ends=marks.filter { rates[it.index]==rate }
+            Column(Modifier.fillMaxWidth().padding(horizontal=6.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+                    val h=5.dp.toPx()
+                    val y=center.y-h/2
+                    val radius=CornerRadius(h/2)
+                    drawRoundRect(tint.copy(alpha=.13f),Offset(0f,y),Size(size.width,h),radius)
+                    if (rate!=null && rate>0) {
+                        val w=size.width*(rate/maxRate).toFloat()
+                        drawRoundRect(tint,Offset(if(ar) size.width-w else 0f,y),Size(w,h),radius)
+                    }
+                    drawMarks(ends,scheme.plots,scheme.surface,scheme.onSurface,-1) {
+                        Offset(ends.first().x*size.width,center.y)
+                    }
                 }
+                MarkCaptions(ends,if(ar)"أدنى معدل" else "Lowest rate",if(ar)"أعلى معدل" else "Highest rate")
             }
         }
     }
